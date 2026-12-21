@@ -1,4 +1,5 @@
-import { h, button, icon, players, modal, confirmAction, load, save, show } from './ui.js'
+import {players} from './players.js'
+import { h, button, icon, popup, modal, confirmAction, load, save, show } from './ui.js'
 
 const colors = ['#9ed8ff', '#ffafc9', '#ffdb70', '#95e4c6', '#cab7ff', '#ffb387']
 let session
@@ -39,8 +40,7 @@ function openBoard(state) {
   show(
     h('div', 'chips score-steps', h('span', 'eyebrow', 'Per tap'), steps),
     board.el,
-    state.members?.some(team => team.length) && h('details', 'lineup',
-      h('summary', '', 'Team members'),
+    state.members?.some(team => team.length) && popup('Team members',
       state.names.map((name, i) => h('div', '', h('strong', '', name + ' · '), state.members[i].join(', '))))
   )
 }

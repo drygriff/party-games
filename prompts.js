@@ -1,17 +1,16 @@
-import {h,button,icon,show,onLeave,hold,players,categories as filters,deck,shuffle,nextColor,confirmAction} from './ui.js'
+import {players} from './players.js'
+import {h,button,icon,show,onLeave,hold,popup,segments,categories as filters,deck,shuffle,nextColor,confirmAction} from './ui.js'
 import * as words from './words.js'
 import * as topics from './topics.js'
 import {sketch} from './sketch.js'
 
 function options(labels) {
   let index = 0
-  const entries = labels.map((label,i) => button(label, () => choose(i),'chip'))
-  function choose(i) {
-    index = i
-    entries.forEach((entry,j) => { entry.ariaPressed = String(i === j) })
-  }
-  choose(0)
-  return {el:h('div','chips',entries),index:()=>index}
+  const el = segments(labels, '0',key=>{
+    el.select(key)
+    index=Number(key)
+  })
+  return {el,index:()=>index}
 }
 
 export function charades() {
@@ -24,18 +23,14 @@ export function drawing() {
   privatePrompts('drawing','Draw the prompt without letters or numbers. Use paper or the sketchpad here, then pass to the next artist.','artist')
 }
 
-// Keep one start button so the selected roster is never silently ignored.
-function playMode(group, title, quickLabel, trackedLabel, start, note) {
-  const details = h('details','',h('summary','',title),
-    note && h('p','muted',note),group.el)
-  details.open = group.members(group.names()[0]).length > 0
-  const submit = button('',() => start(details.open))
+function playMode(group, quickLabel, trackedLabel, start) {
+  const submit = button('',()=>start(group.mode()!=='quick'))
   function update() {
-    submit.textContent = details.open ? trackedLabel : quickLabel
+    submit.textContent = group.mode()==='quick' ? quickLabel : trackedLabel
   }
-  details.ontoggle = update
+  group.el.onchange = update
   update()
-  return [details, submit]
+  return [group.el,submit]
 }
 
 function standings(names, totals) {
@@ -48,14 +43,13 @@ function privatePrompts(id, rules, role) {
   const themes = filters(words[id])
   const mode = options(['Hold to reveal','Face up'])
   const time = options(['Off','30s','60s','90s'])
-  const group = id === 'charades' ? players() : null
+  const group = id === 'charades' ? players({quick:true}) : null
   let tick
   onLeave(() => clearInterval(tick))
   function setup() {
     show(h('p','',rules),themes.el, h('div','stack',h('strong','','Prompt'),mode.el),
       id !== 'drawing' && h('div','stack',h('strong','','Timed rounds'),time.el),
-      group ? playMode(group,'Play with players or teams','Start game','Start turns',start,
-        'Take turns in order. Each correct guess earns the actor or their team one point.')
+      group ? playMode(group,'Start game','Start turns',start)
         : button('Start game',() => start(false)))
   }
   function start(track) {
@@ -137,7 +131,7 @@ function privatePrompts(id, rules, role) {
         members.length > 0 && h('p','',name+' · '+members.join(', ')),
         seconds > 0 && h('p','','Get as many correct guesses as you can in '+seconds+' seconds.')),
         button(seconds ? 'Start timer' : 'Start turn',begin),
-        track && h('details','',h('summary','','Scores'),standings(names,totals)),
+        track && popup('Scores',standings(names,totals),'trophy'),
         track && optionsButton())
     }
     ready()
@@ -147,7 +141,7 @@ function privatePrompts(id, rules, role) {
 
 export function categories() {
   const themes = filters(topics.categories)
-  const group = players()
+  const group = players({quick:true})
   function start(track) {
     const draw = deck(themes.pool())
     const names = group.names()
@@ -179,14 +173,13 @@ export function categories() {
     }
     round()
   }
-  const extra = h('details','',h('summary','','Track eliminations'),group.el,button('Start with players',()=>start(true)))
   show(h('p','','Go around naming things that fit. Repeat an answer or get stuck and you’re out. Last person left wins.'),
-    themes.el,button('Get a category',()=>start(false)),extra)
+    themes.el,playMode(group,'Get a category','Track eliminations',start))
 }
 
 export function rather() {
   const themes = filters(topics.rather)
-  const group = players()
+  const group = players({quick:true})
   function start(vote) {
     const draw = deck(themes.pool())
     const names = group.names()
@@ -217,13 +210,12 @@ export function rather() {
     round()
   }
   show(h('p','','Pick one of two options and explain why. Pass the phone for the next question.'),
-    themes.el,button('Get a question',()=>start(false)),
-    h('details','',h('summary','','Vote in secret'),group.el,button('Start vote',()=>start(true))))
+    themes.el,playMode(group,'Get a question','Vote in secret',start))
 }
 
 export function debate() {
   const themes = filters(topics.debate)
-  const group = players()
+  const group = players({quick:true})
   function start(assign) {
     const draw = deck(themes.pool())
     const names = group.names()
@@ -256,12 +248,12 @@ export function debate() {
       }
       if (assign) update()
       show(cards,button('Next debate',round),
-        assign && h('details','',h('summary','','Award a point'),
+        assign && popup('Award a point',[
           h('p','muted','Pick the winner. Tap again to undo.'),
-          h('div','chips',choices),tally))
+          h('div','chips',choices),tally],'trophy'))
     }
     round()
   }
   show(h('p','','Each side has a minute to defend its position. Let everyone else vote on the better argument.'),
-    themes.el,playMode(group,'Assign players or teams','Get a debate','Assign sides',start))
+    themes.el,playMode(group,'Get a debate','Assign sides',start))
 }

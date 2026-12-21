@@ -8,10 +8,14 @@ CSS and JavaScript modules. GitHub Pages publishes the repository root on
 
 ## Playing
 
-- Pick **Groups** to paste or type names, separated by commas or new lines.
-  Use **Reorder** to move or shuffle lines before saving.
-  Tap a saved group to use it across games. In a game, tap names to sit players
-  out for that round, or select **Use numbers**.
+- Open **Players** on the home screen or in a game. Set a player count or
+  choose **Use names** to paste or type names separated by commas or new lines.
+  Use **Reorder** to move or shuffle lines before saving. Tap a name in the
+  Players menu to sit that player out.
+- **Create teams** splits the current roster. Use **Edit teams** to change
+  the lineup. Games and tools share the roster and its latest team assignments.
+  Choose **Individuals** or **Teams** separately in each game, or use
+  **Quick play** to skip tracking turns and scores where available.
 - In a category picker, **All** uses the full set. Tap one or more categories
   to narrow the set. Prompts shuffle without repeating until the deck runs out.
 - Hold a private card to read it, then release before handing over the phone.
@@ -25,22 +29,23 @@ CSS and JavaScript modules. GitHub Pages publishes the repository root on
 
 ## Running a tournament
 
-1. Open **Team generator** and choose your players. Set a team count or maximum
-   team size. **Balanced** uses skill estimates from 1 to 5. For uneven sides
-   you can balance total or average skill. Tap names to move or swap players,
-   or tap team headings to rename teams.
-2. Choose **Start tournament**. For individual play, open **Tournament**
-   directly. Teams can also play Charades or Random Debate, or use the
-   standalone scoreboard.
-3. Run a round robin, a knockout, or a round robin followed by a seeded
-   bracket. Choose how many qualify. Standings use wins, point difference,
-   points scored and then original seed. Winner-only matches add no points.
+1. Open **Tournament**. Choose **Individuals** for individual matches or
+   **Teams** to use an existing lineup. Tap **Players** to change who plays.
+2. To make a lineup, open **Create teams** in **Players**. Set a team count
+   or maximum team size. **Balanced** uses skill estimates from 1 to 5.
+   For uneven sides you can balance total or average skill. Tap names to move
+   or swap players, or tap team headings to rename teams. Choose **Use teams**
+   to return to setup. You can also launch a tournament from **Team generator**.
+3. Open **Format** to run a round robin, knockout, or both. **Both** runs
+   a round robin followed by a seeded bracket. Choose how many qualify.
+   Standings use wins, point difference, points scored and then original seed.
+   Winner-only matches add no points.
 4. Single elimination offers a third-place game or a separate consolation
    bracket for those who lose their first bracket match, with at least four
    entrants. Double elimination gives every entrant two losses before they
    are out, including a reset final if needed.
-5. Pick winners directly or keep score. Optionally set a target and a
-   two-point winning margin. Confirm the result, or keep playing and finish
+5. In **Match scoring**, pick winners directly or keep score. Optionally set
+   a target and a two-point winning margin. Confirm the result, or keep playing and finish
    manually. **Edit** changes scores after you save. **Match history** shows
    previous results. **Undo last match** reopens the previous result.
 
@@ -56,7 +61,9 @@ http://localhost:8000. Use HTTPS for microphone access on another device.
 Run `node test/tournament.test.mjs` with Node 22.7 or newer to check tournament rules.
 
 Register games and tools in `app.js`. Each opens a setup function and draws its
-own screens with `show()` from `ui.js`. Use `onLeave()` to stop timers or release
+own screens with `show()` from `ui.js`. Use `players()` from `players.js` for
+the shared roster. Use `modal()` for settings and `swap()` for in-place changes.
+Use `onLeave()` to stop timers or release
 resources when the player navigates away. Keep links and asset paths relative
 so they work under the GitHub Pages project path.
 

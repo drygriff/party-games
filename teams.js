@@ -1,7 +1,6 @@
-import { h, button, icon, load, modal, players, publishTeams, save, show, shuffle, stepper } from './ui.js'
+import { h, button, icon, modal, menuButton, segments, shuffle, stepper, swap } from './ui.js'
 
 const modes = ['Random', 'Balanced', 'As listed']
-let last = load('teams')
 
 function ratingMap(state) {
   return new Map(state?.names.map((name, i) => [name, state.ratings?.[i] ?? 3]))
@@ -69,15 +68,12 @@ function deal(names, count, mode, ratings, previous, byAverage) {
 }
 
 function choices(labels, selected, choose) {
-  const buttons = labels.map(label => {
-    const item = button(label, () => {
-      buttons.forEach(b => { b.ariaPressed = String(b === item) })
-      choose(label)
-    }, 'chip')
-    item.ariaPressed = String(selected === label)
-    return item
+  const options = Object.fromEntries(labels.map(label=>[label,label]))
+  const tabs = segments(options,selected,value=>{
+    tabs.select(value)
+    choose(value)
   })
-  return h('div', 'row team-choices', buttons)
+  return tabs
 }
 
 function ratingRow(name, ratings) {
@@ -93,105 +89,82 @@ function ratingRow(name, ratings) {
   return h('div','team-rating-row',h('strong','',name),h('div','team-scale',buttons))
 }
 
-let pool
-export function generateFrom(roster) {
-  const names = roster.names()
-  pool = roster.members(names[0]).length ? null : names
-  location.hash = 'teams'
-}
-
-export function teams() {
-  const roster = players({ allowTeams: false, count: pool?.length ?? 6, included: pool, onChange: update })
-  pool = null
-  const config = h('div','stack')
-  const preview = h('p','muted')
-  const estimates = h('div','stack')
+// The same builder is used in the standalone tool and inside a game.
+export function teamSetup(roster, last, onReady) {
   const ratings = ratingMap(last)
-  let count = 2
+  let count = last?.groups.length ?? 2
   let size = 2
   let bySize = false
-  let mode = 'Random'
-  let byAverage = false
-  const balanceOptions = h('div')
+  let mode = last?.mode ?? 'Random'
+  let byAverage = last?.byAverage ?? false
+  const config = h('div','stack')
+  const preview = h('p','muted center')
+  const method = h('div','stack')
 
+  function skills() {
+    const {body,close} = modal('Skill estimates')
+    const names = roster.names()
+    if (names.length % count) {
+      body.append(h('strong','','Balance uneven teams by'),
+        choices(['Total skill','Average skill'], byAverage?'Average skill':'Total skill',
+          value=>{byAverage = value==='Average skill'}))
+    }
+    body.append(h('p','muted','Rate each player from 1 (beginner) to 5 (expert).'),
+      h('div','team-ratings',names.map(name=>ratingRow(name,ratings))),
+      button('Done',close,'primary sheet-done'))
+  }
+
+  const skillButton = menuButton('sliders-horizontal','Skill estimates','Rate players from 1 to 5',skills)
   function summary() {
     const n = roster.names().length
     const small = Math.floor(n/count)
     const large = Math.ceil(n/count)
-    preview.textContent = count + ' teams of ' + (small === large ? small : small+' or '+large) +
-      (large === 1 ? ' player' : ' players')
-    balanceOptions.hidden = small === large
+    preview.textContent = count+' teams of '+(small===large ? small : small+' or '+large)+
+      (large===1?' player':' players')
   }
-
-  function update() {
-    const names = roster.names()
-    const n = names.length
+  function limits() {
+    const n = roster.names().length
     const control = bySize
-      ? stepper('Max per team', size, 1, Math.ceil(n/2), value => {
+      ? stepper('Max per team',size,1,Math.ceil(n/2),value=>{
           size = value
           count = Math.ceil(n/size)
           summary()
         })
-      : stepper('Teams', count, 2, n, value => {
-          count = value
-          summary()
-        })
+      : stepper('Teams',count,2,n,value=>{count=value;summary()})
     if (bySize) {
       size = control.value()
       count = Math.ceil(n/size)
     } else count = control.value()
-    config.replaceChildren(control.el, preview)
+    swap(config,control.el,preview)
     summary()
-
-    if (mode === 'Balanced') {
-      balanceOptions.replaceChildren(h('div','stack',
-        h('strong','','Balance uneven teams by'),
-        choices(['Total skill','Average skill'], byAverage ? 'Average skill' : 'Total skill', choice => {
-          byAverage = choice === 'Average skill'
-        })))
-      estimates.replaceChildren(
-        balanceOptions,
-        h('p', 'muted', 'Estimate skill from 1 (beginner) to 5 (expert).'),
-        h('div','team-ratings',names.map(name => ratingRow(name,ratings))))
-    } else {
-      estimates.textContent = mode === 'As listed'
-        ? 'Consecutive names go on the same team.'
-        : 'Shuffle players and split them as evenly as possible.'
-    }
   }
-
+  function describe() {
+    const text = mode==='As listed'?'Keep players in list order.':'Shuffle players into even teams.'
+    swap(method,mode==='Balanced' ? skillButton : h('p','center muted',text))
+  }
   function generate() {
     const names = roster.names()
     const state = {
-      mode, names, byAverage: byAverage && names.length % count !== 0, temporary: roster.temporary(),
-      labels: last?.labels?.length === count && !last.temporary && names.length === last.names.length && names.every(name => last.names.includes(name))
-        ? [...last.labels] : Array.from({length: count}, (_,i) => 'Team ' + (i+1)),
-      ratings: names.map(name => ratings.get(name) ?? 3),
-      history: []
+      mode, names, byAverage:byAverage && names.length%count!==0, temporary:roster.temporary(),
+      labels: last?.labels?.length === count && !!last.temporary === roster.temporary() && names.length === last.names.length && names.every(name => last.names.includes(name))
+        ? [...last.labels] : Array.from({length:count},(_,i)=>'Team '+(i+1)),
+      ratings:names.map(name=>ratings.get(name)??3), history:[]
     }
-    state.groups = deal(names, count, mode, ratingMap(state), null, state.byAverage)
-    results(state, setup)
+    state.groups = deal(names,count,mode,ratingMap(state),null,state.byAverage)
+    onReady(state)
   }
-
-  function setup() {
-    update()
-    show(
-      last && button('View last teams', () => results(last, setup), 'secondary'),
-      roster.el,
-      choices(['Team count','Team size'], bySize ? 'Team size' : 'Team count', selected => {
-        bySize = selected === 'Team size'
-        update()
-      }),
-      config,
-      choices(modes, mode, selected => {
-        mode = selected
-        update()
-      }),
-      estimates,
-      button([icon('users',20),'Make teams'],generate)
-    )
-  }
-  setup()
+  limits()
+  describe()
+  const el = h('div','stack team-builder',
+    choices(['Team count','Team size'],'Team count',selected=>{
+      bySize = selected==='Team size'
+      limits()
+    }), config,
+    choices(modes,mode,selected=>{
+      mode=selected
+      describe()
+    }), method,button([icon('users',20),'Make teams'],generate))
+  return {el,limits}
 }
 
 function editLabels(labels, index, apply) {
@@ -220,7 +193,7 @@ function editLabels(labels, index, apply) {
   input.setSelectionRange(start, start+labels[index].length)
 }
 
-function results(state, setup) {
+export function teamBoard(state, onChange) {
   // Support teams made with the original generator.
   state.labels ??= state.groups.map((_,i) => 'Team ' + (i+1))
   state.mode ??= 'Random'
@@ -232,9 +205,7 @@ function results(state, setup) {
   let active
 
   function saveResult() {
-    last = state
-    if (!state.temporary) save('teams',state)
-    publishTeams(state)
+    onChange(state)
     active = null
     render()
   }
@@ -272,7 +243,7 @@ function results(state, setup) {
     hint.textContent = !active ? 'Tap a name to move or swap players.' :
       'Tap another team’s player to swap with '+active.name+'.' +
       (canMove ? '' : ' Each team needs at least one player.')
-    list.replaceChildren(...state.groups.map((group,i) => {
+    swap(list,...state.groups.map((group,i) => {
       const rename = button([h('h3','',state.labels[i]), icon('pencil',16)], () => {
         editLabels(state.labels,i,labels => change(state.groups,labels))
       }, 'team-label')
@@ -297,18 +268,7 @@ function results(state, setup) {
   const redraw = button([icon('shuffle',18),state.mode === 'Random' ? 'Shuffle again' : 'Rebalance'], () => {
     change(deal(state.names,state.groups.length,state.mode,ratings,state.groups,state.byAverage))
   }, 'secondary')
-  const launch = (title,id,symbol) => button([icon(symbol,19),title],() => {
-    publishTeams(state)
-    location.hash = id
-  }, id === 'bracket' ? 'primary' : 'secondary')
 
-  saveResult()
-  show(
-    h('div','row team-actions',state.mode !== 'As listed' && redraw,undo),
-    hint,list,
-    launch('Start tournament','bracket','trophy'),
-    launch('Keep score','scores','plus'),
-    h('div','row', launch('Charades','charades','timer'),launch('Debate','debate','users')),
-    h('div','team-options',button('Team options',setup,'secondary'))
-  )
+  render()
+  return h('div','stack',h('div','row team-actions',state.mode!=='As listed' && redraw,undo),hint,list)
 }

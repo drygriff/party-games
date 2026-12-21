@@ -79,6 +79,73 @@ export function leave() {
   cleanups.clear()
 }
 
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const easing = 'cubic-bezier(.2,.75,.25,1)'
+
+// Animate only incoming content. A previous player's answer must never
+// survive as an outgoing layer, even during a fast handoff.
+export function slide(node, back = false) {
+  if (reduced.matches || !node.isConnected) return
+  node.getAnimations().filter(a=>a.id==='slide').forEach(a=>a.cancel())
+  node.animate([
+    { transform: 'translateX('+(back ? '-' : '')+'min(18vw, 95px))', opacity: .16 },
+    { transform: 'none', opacity: 1 }
+  ], {id:'slide', duration:265, easing})
+}
+
+// Change an options panel in place without moving the page's scroll anchor.
+export function swap(panel, ...children) {
+  const before = panel.offsetHeight
+  panel.getAnimations().filter(a=>a.id==='resize').forEach(a=>a.cancel())
+  panel.replaceChildren(...children.flat().filter(child=>child!=null && child!==false))
+  if (reduced.matches || !panel.isConnected) return
+  const after = panel.offsetHeight
+  if (before && after && before!==after) {
+    panel.animate([{height:before+'px',overflow:'clip'}, {height:after+'px',overflow:'clip'}],
+      {id:'resize',duration:240,easing})
+  }
+  slide(panel)
+}
+
+export function menuButton(symbol, title, description, open) {
+  const caption = h('small','',description)
+  const el = button([h('span','menu-icon',icon(symbol)),
+    h('span','menu-copy',h('strong','',title),caption),icon('chevron-right',20)],open,'menu-row')
+  el.setAttribute('aria-haspopup','dialog')
+  el.describe = value => {
+    if (caption.textContent!==value) swap(caption,value)
+  }
+  return el
+}
+
+export function popup(title, content, symbol='list-ordered') {
+  return button([icon(symbol,19),title],()=>{
+    const {body} = modal(title)
+    body.append(...[typeof content==='function' ? content() : content].flat())
+  },'plain')
+}
+
+export function segments(values, initial, onChange) {
+  const buttons = Object.entries(values).map(([key,text])=>{
+    const b = button(text,()=>{
+      if (b.ariaPressed!=='true') onChange(key)
+    },'segment')
+    b.dataset.value = key
+    return b
+  })
+  const el = h('div','segments',buttons)
+  el.style.setProperty('--count',buttons.length)
+  el.select = key => {
+    buttons.forEach((b,i)=>{
+      const active = b.dataset.value===key
+      b.ariaPressed=String(active)
+      if (active) el.style.setProperty('--position',i)
+    })
+  }
+  el.select(initial)
+  return el
+}
+
 export function show(...children) {
   const view = document.querySelector('#view')
   view.replaceChildren(...children.flat(Infinity).filter(child => child != null && child !== false))
@@ -87,6 +154,7 @@ export function show(...children) {
   if (card && !card.style.getPropertyValue('--accent') && !card.classList.contains('rank-current')) {
     card.style.setProperty('--accent',nextColor())
   }
+  slide(view,view.classList.contains('home'))
   view.focus({preventScroll:true})
   window.scrollTo(0, 0)
 }
@@ -127,11 +195,16 @@ export function categories(bank) {
     update()
   }, 'chip'))
   function update() {
+    el.describe(active.size ? selected().join(' · ') : 'All categories')
     all.ariaPressed = String(!active.size)
     chips.forEach((chip,i) => { chip.ariaPressed = String(active.has(keys[i])) })
   }
+  const el = menuButton('tags','Categories','All categories',()=>{
+    const {body,close} = modal('Categories')
+    body.append(h('p','muted','Choose as many as you like.'),h('div','chips',all,chips),
+      button('Done',close,'primary sheet-done'))
+  })
   update()
-  const el = h('section','stack', h('strong','','Categories'),h('div','chips',all,chips))
   return {el, selected, pool: () => selected().flatMap(k => bank[k])}
 }
 
@@ -178,263 +251,32 @@ window.addEventListener('blur',conceal)
 window.addEventListener('pagehide',conceal)
 document.addEventListener('visibilitychange',conceal)
 
+let dialogId = 0
 export function modal(title) {
   const dialog = h('dialog')
-  const body = h('div','stack')
+  const body = h('div','stack sheet-body')
   const heading = h('h2','',title)
   const close = () => dialog.close()
-  const top = h('div','between',heading,iconButton('x','Close',close))
-  heading.id = 'modal-title-' + document.querySelectorAll('dialog').length
+  const top = h('div','between sheet-top',heading,iconButton('x','Close',close))
+  heading.id = 'modal-title-' + ++dialogId
   dialog.setAttribute('aria-labelledby', heading.id)
   dialog.append(top,body)
-  dialog.onclose = () => dialog.remove()
+  dialog.onclose = () => {
+    // Leave time for the native dialog's display/overlay exit transition.
+    setTimeout(()=>dialog.remove(), reduced.matches ? 0 : 210)
+  }
   document.body.append(dialog)
   dialog.showModal()
-  return {body, heading, close}
+  function page(title,...children) {
+    heading.textContent = title
+    swap(body,...children)
+    dialog.scrollTop = 0
+  }
+  return {body, heading, close, page}
 }
 
 export function confirmAction(title, message, action, callback) {
   const {body,close} = modal(title)
   body.append(h('p','',message),h('div','row',button('Cancel',close,'secondary'),
     button(action,() => { close(); callback() })))
-}
-
-const groups = load('groups', [])
-let current = load('activeGroup')
-let temporary = null
-let teams = load('playingTeams')
-let usingTeams = load('useTeams', false)
-
-function useTeams(enabled) {
-  usingTeams = enabled
-  save('useTeams', enabled && !teams?.temporary)
-}
-
-// Keep the original group selected for individual games and the team editor.
-export function publishTeams({groups, labels, temporary}) {
-  teams = {id:'teams', title:'Teams', names:[...labels], groups:groups.map(g => [...g]), temporary}
-  if (!temporary) save('playingTeams', teams)
-  useTeams(true)
-}
-
-function remember(id) {
-  useTeams(false)
-  current = id
-  save('activeGroup',id === 'once' ? null : id)
-}
-
-function selectedGroup() {
-  return current === 'once' ? temporary : groups.find(group => group.id === current)
-}
-
-export function groupPicker(choose, min = 1, max = 64) {
-  const {body, heading, close} = modal('My groups')
-  function use(group) {
-    remember(group?.id)
-    choose?.(group)
-    close()
-  }
-
-  function list() {
-    heading.textContent = 'My groups'
-    body.replaceChildren()
-    if (groups.length) {
-      for (const group of groups) {
-        const active = current === group.id
-        const select = button([
-          h('span','',h('strong','',group.title),h('small','',group.names.join(', '))),
-          active && icon('check')
-        ],() => use(group),'group-item')
-        select.ariaPressed = String(active)
-        body.append(h('div','group-line',select,iconButton('pencil','Edit '+group.title,() => edit(group))))
-      }
-    }
-    body.append(button([icon('plus'), 'New group'], () => edit()))
-    if (current && !choose) body.append(button('Use player numbers', () => use(null),'secondary'))
-    body.append(h('p','muted', 'Groups are saved on this device. Pick one to use in games with players.'))
-  }
-
-  function edit(group) {
-    heading.textContent = group ? 'Edit group' : 'New group'
-    const title = h('input')
-    title.placeholder = 'Group name (optional)'
-    title.autocomplete = 'off'
-    title.maxLength = 45
-    title.value = group?.title || ''
-    title.setAttribute('aria-label','Group name')
-    const names = h('textarea')
-    names.rows = 6
-    names.autocapitalize = 'words'
-    names.spellcheck = false
-    names.autocomplete = 'off'
-    names.placeholder = 'Alex\nSam\nCharlie'
-    names.value = group?.names.join('\n') || ''
-    names.setAttribute('aria-label','Player names')
-    const note = h('p','muted')
-    note.setAttribute('aria-live','polite')
-    function parse() {
-      return names.value.split(/[\n,]+/).map(name => name.trim()).filter(Boolean)
-    }
-    const reorder = button([icon('list-ordered',18),'Reorder'],() => {
-      const list = parse()
-      const modalUI = modal('Player order')
-      const rows = h('div','stack')
-      function draw(focus) {
-        rows.replaceChildren(...list.map((name,i) => {
-          function move(to) {
-            list.splice(i,1)
-            list.splice(to,0,name)
-            draw(to)
-          }
-          const up = iconButton('arrow-up','Move '+name+' up',()=>move(i-1))
-          const down = iconButton('arrow-down','Move '+name+' down',()=>move(i+1))
-          up.disabled = !i
-          down.disabled = i === list.length - 1
-          return h('div','between',h('strong','',i+1+'. '+name),h('div','stepper',up,down))
-        }))
-        rows.children[focus]?.scrollIntoView({block:'nearest'})
-      }
-      const shuffleList = button([icon('shuffle',18),'Shuffle'],()=>{
-        list.splice(0,list.length,...shuffle(list))
-        draw()
-      },'secondary')
-      const done = button('Done',()=>{
-        names.value = list.join('\n')
-        names.oninput()
-        modalUI.close()
-      })
-      modalUI.body.append(rows,h('div','row order-actions',shuffleList,done))
-      draw()
-    },'secondary compact')
-    names.oninput = () => {
-      const count = parse().length
-      reorder.disabled = count < 2
-      note.textContent = count + (count === 1 ? ' player' : ' players')
-    }
-    names.oninput()
-    function finish(once) {
-      const roster = parse()
-      if (roster.length < 1 || roster.length > 64 || roster.some(v => v.length > 40)) {
-        note.textContent = 'Enter 1–64 names, up to 40 characters each.'
-        return
-      }
-      if (new Set(roster.map(v=>v.toLowerCase())).size !== roster.length) {
-        note.textContent = 'Give matching names a different initial or nickname.'
-        return
-      }
-      if (once && (roster.length < min || roster.length > max)) {
-        note.textContent = 'Use ' + min + '–' + max + ' players for this game.'
-        return
-      }
-      const entry = {
-        title: title.value.trim() || roster.slice(0,2).join(', ') + (roster.length>2?' +'+(roster.length-2):''),
-        id: group?.id ?? Date.now(), names: roster
-      }
-      if (once) {
-        entry.id = 'once'
-        temporary = entry
-      } else {
-        const updated = groups.filter(g => g !== group)
-        updated.unshift(entry)
-        if (!save('groups',updated)) {
-          note.textContent = 'Storage is unavailable. Allow site data to save groups.'
-          return
-        }
-        groups.splice(0, groups.length, ...updated)
-      }
-      use(entry)
-    }
-    const actions = h('div','stack',button(choose ? 'Save & use' : 'Save group', () => finish(false)))
-    if (!group && choose) actions.append(button('Use without saving',() => finish(true),'secondary'))
-    if (group) actions.append(button('Delete group',() => {
-      confirmAction('Delete group?',group.title,'Delete',() => {
-        groups.splice(groups.indexOf(group),1)
-        save('groups',groups)
-        if (group.id === current) { remember(null); choose?.(null) }
-        list()
-      })
-    },'plain'))
-    body.replaceChildren(title,h('strong','','One name per line or separate with commas'), names,h('div','between',note,reorder),actions)
-    names.focus()
-  }
-
-  if (!groups.length) edit()
-  else list()
-}
-
-export function players({min=2,max=64,count=4,onChange=()=>{},allowTeams=true,included}={}) {
-  const el = h('section','stack')
-  const available = allowTeams && teams?.names.length >= min
-  let group = available && usingTeams ? teams : selectedGroup()
-  let roster
-  const numbers = stepper('Players',count,min,max,notify)
-  function names() {
-    return group ? [...roster] : Array.from({length:numbers.value()},(_,i) => 'Player '+(i+1))
-  }
-  function notify() {
-    onChange(names().length)
-    el.dispatchEvent(new Event('change',{bubbles:true}))
-  }
-  function select(next) {
-    group = next
-    included = null
-    render()
-    notify()
-  }
-  function render() {
-    el.replaceChildren()
-    if (group?.names.length < min) {
-      el.append(h('p','muted','This group needs at least '+min+' players. Using numbers for now.'))
-      group = null
-    }
-    if (group) {
-      roster = group.names.slice(0,max)
-      if (included) {
-        roster = roster.filter(name => included.includes(name))
-        included = null
-      }
-      const heading = h('strong')
-      const chips = group.names.map(name => button(name, () => {
-        if (roster.includes(name)) roster = roster.filter(n => n !== name)
-        else roster = group.names.filter(n => n === name || roster.includes(n))
-        update()
-        notify()
-      },'chip'))
-      function update() {
-        heading.textContent = group.title + ' · ' + roster.length
-        chips.forEach((chip,i) => {
-          const active = roster.includes(group.names[i])
-          chip.ariaPressed = String(active)
-          chip.disabled = active ? roster.length <= min : roster.length >= max
-        })
-      }
-      update()
-      el.append(heading,h('div','chips',chips))
-      if (group.names.length > max) el.append(h('p','muted','Choose up to '+max+' players.'))
-    } else el.append(numbers.el)
-    const options = h('div','row', button([icon('users',19),group?'Groups':'Use names'],() => groupPicker(select,min,max),'secondary'))
-    if (group) options.append(button('Use numbers',() => {remember(null);select(null)},'plain'))
-    if (available && group !== teams) {
-      el.append(button([icon('users',18),'Use teams ('+teams.names.length+')'],()=>{
-        useTeams(true)
-        select(teams)
-      },'secondary'))
-    } else if (group && group === teams) {
-      const lineup = h('details','lineup',h('summary','','Team members & roster'),
-        group.names.map(name => h('div','',h('strong','',name+' · '),members(name).join(', '))))
-      if (selectedGroup()) lineup.append(button('Use original players',()=>{
-        useTeams(false)
-        select(selectedGroup())
-      },'secondary'))
-      lineup.append(options)
-      el.append(lineup)
-      return
-    }
-    el.append(options)
-  }
-  render()
-  function members(name) {
-    return group?.groups?.[group.names.indexOf(name)] ?? []
-  }
-  return {el,names,members,temporary: () => group?.id === 'once' || !!group?.temporary}
 }

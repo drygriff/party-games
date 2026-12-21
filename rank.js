@@ -1,4 +1,4 @@
-import { h, icon, button, show, categories, stepper, deck, shuffle } from "./ui.js"
+import { h, icon, button, show, segments, swap, categories, stepper, deck, shuffle } from "./ui.js"
 
 // A round stays on a single theme so every item can be compared fairly.
 const packs = {
@@ -125,8 +125,6 @@ export function rank() {
   const choices = categories(Object.fromEntries(
     Object.entries(packs).map(([name, lists]) => [name, Object.keys(lists)]),
   ))
-  const builtIn = button('Ready-made', () => setup(false), 'chip')
-  const write = button('Write a list', () => setup(true), 'chip')
   const title = h('input')
   title.placeholder = 'Best picnic foods'
   title.maxLength = 70
@@ -161,19 +159,17 @@ export function rank() {
   validate()
 
   function setup(custom) {
-    builtIn.setAttribute('aria-pressed', !custom)
-    write.setAttribute('aria-pressed', custom)
-    show(
-      h('p', '', 'Rank one item at a time without knowing what’s next. Once you pick a spot, it’s locked.'),
-      h('div', 'row', builtIn, write),
-      ...(custom ? [
-        h('div', 'card stack',
-          h('label', 'rank-label', 'Title (optional)', title),
-          h('label', 'rank-label', 'Items, one per line', entry),
-          note,
-        ),
-        hide,
-      ] : [
+    const content = h('div', 'stack')
+    const mode = segments({packs:'Ready-made', custom:'Write a list'}, custom ? 'custom' : 'packs', select)
+    const editor = h('div', 'card stack',
+      h('label', 'rank-label', 'Title (optional)', title),
+      h('label', 'rank-label', 'Items, one per line', entry),
+      note,
+    )
+    function select(key) {
+      mode.select(key)
+      if (key === 'custom') return swap(content, editor, hide)
+      swap(content,
         count.el, choices.el,
         h('p', 'muted', 'Each round picks one surprise list from your categories.'),
         button('Start ranking', () => {
@@ -184,7 +180,12 @@ export function rank() {
           }
           newRound()
         }),
-      ]),
+      )
+    }
+    select(custom ? 'custom' : 'packs')
+    show(
+      h('p', '', 'Rank one item at a time without knowing what’s next. Once you pick a spot, it’s locked.'),
+      mode, content,
     )
   }
 

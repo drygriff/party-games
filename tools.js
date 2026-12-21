@@ -1,27 +1,9 @@
-import { h, button, players, stepper, shuffle, save, load, icon, show, modal, confirmAction } from './ui.js'
-import { tournament, matchWinner } from './tournament.js'
-import { scoreBlocks } from './scores.js'
-import { generateFrom } from './teams.js'
+import {players} from './players.js'
+import {h,button,popup,menuButton,segments,swap,stepper,shuffle,save,load,icon,show,modal,confirmAction} from './ui.js'
+import {tournament,matchWinner} from './tournament.js'
+import {scoreBlocks} from './scores.js'
 
 let session = load('bracket')
-
-const formats = {
-  knockout:'Knockout',
-  league:'Round robin',
-  prelim:'Round robin + bracket'
-}
-
-function choose(labels, value, change) {
-  const choices = Object.entries(labels).map(([id,text])=>{
-    const b = button(text,()=>{
-      choices.forEach(btn=>{btn.ariaPressed = String(btn===b)})
-      change(id)
-    },'chip')
-    b.ariaPressed = String(value===id)
-    return b
-  })
-  return h('div','chips',choices)
-}
 
 function toggle(text,checked,change) {
   const input = h('input')
@@ -31,80 +13,140 @@ function toggle(text,checked,change) {
   return h('label','tool-check',input,text)
 }
 
-export function bracket() {
-  let manualScoring = false
-  const roster = players({onChange:()=>{
-    if (!manualScoring && roster.members(roster.names()[0]).length && !score) {
-      score = true
-      updateScoring()
-    }
+function placementAllowed(settings,n) {
+  return !settings.double && settings.format!=='league' &&
+    (settings.format==='prelim' ? Math.min(n,settings.qualifiers) : n)>=4
+}
+
+function formatMenu(settings,n,apply) {
+  const draft = {...settings}
+  const {body,close} = modal('Tournament format')
+  const options = h('div','stack')
+  const tabs = segments({knockout:'Knockout',league:'Round robin',prelim:'Both'},draft.format,key=>{
+    tabs.select(key)
+    draft.format = key
     update()
-  }})
-  const config = h('div','stack')
-  const scoring = h('div','stack')
-  let format = 'knockout', side = 'none', qualifiers = 4
-  let random = true, double = false, winByTwo = false
-  let score = !!roster.members(roster.names()[0]).length
-  const target = h('input')
-  target.type = 'number'
-  target.inputMode = 'numeric'
-  target.placeholder = 'Optional'
-  target.min = 1
-  target.max = 99999
-  function updateScoring() {
-    scoring.replaceChildren(h('strong','','Match scoring'),
-      choose({off:'Pick winners',on:'Keep score'},score?'on':'off',v=>{
-        manualScoring = true
-        score = v==='on'
-        updateScoring()
-      }))
-    if (score) scoring.append(
-      h('label','tour-target',h('span','','Points to win'),target),
-      toggle('Win by two',winByTwo,v=>{winByTwo=v}),
-      h('p','muted','Set a target for a win prompt, or leave it blank and finish matches manually.'))
+  })
+  const type = segments({single:'Single elimination',double:'Double elimination'},
+    draft.double?'double':'single',key=>{
+      type.select(key)
+      draft.double=key==='double'
+      placement()
+    })
+  const extra = h('div','stack')
+  const side = segments({none:'None',bronze:'Third place',consolation:'Consolation'},draft.side,key=>{
+    side.select(key)
+    draft.side = key
+    explain()
+  })
+  const explanation = h('p','muted')
+  function explain() {
+    swap(explanation, {
+      none:'One loss ends a player’s run.',
+      bronze:'The semifinal losers play for third place.',
+      consolation:'Players who lose their first bracket match enter a separate consolation bracket.'
+    }[draft.side])
+  }
+  function placement() {
+    if (draft.double) {
+      swap(extra,h('p','muted','Two losses knock you out. If the unbeaten finalist loses the grand final, play a reset final.'))
+    } else if (placementAllowed(draft,n)) {
+      explain()
+      swap(extra,h('strong','','Placement games'),side,explanation)
+    } else {
+      swap(extra,h('p','muted','Third place and consolation games need at least four bracket entrants.'))
+    }
   }
   function update() {
+    const content = []
+    if (draft.format!=='knockout') {
+      const fixtures = n*(n-1)/2
+      const description = draft.format==='league'?'Top of the table wins.':'Standings seed the knockout bracket.'
+      content.push(h('p','muted','Everyone plays everyone once ('+fixtures+' '+(fixtures===1?'match':'matches')+'). '+description))
+    }
+    if (draft.format==='prelim') {
+      content.push(stepper('Advance to bracket',draft.qualifiers,2,n,value=>{
+        const before = placementAllowed(draft,n)
+        draft.qualifiers=value
+        if (before!==placementAllowed(draft,n)) placement()
+      }).el)
+    }
+    if (draft.format!=='league') {
+      placement()
+      content.push(h('strong','','Bracket'),type,extra)
+    }
+    swap(options,...content)
+  }
+  update()
+  body.append(tabs,options,toggle('Shuffle seeds',draft.random,v=>{draft.random=v}),
+    button('Done',()=>{apply(draft);close()},'primary sheet-done'))
+}
+
+function scoringMenu(settings,apply) {
+  const {body,close} = modal('Match scoring')
+  const draft = {...settings}
+  const input = h('input')
+  input.type = 'number'
+  input.inputMode = 'numeric'
+  input.placeholder = 'Optional'
+  input.min = 1
+  input.max = 99999
+  input.value = settings.target || ''
+  const points = h('label','tour-target',h('strong','','Points to win'),input)
+  const margin = toggle('Win by two',draft.margin===2,value=>{draft.margin=value?2:1})
+  const options = h('div','stack')
+  const tabs = segments({off:'Pick winners',on:'Keep score'},draft.score?'on':'off',key=>{
+    tabs.select(key)
+    draft.score = key==='on'
+    update()
+  })
+  function update() {
+    if (draft.score) swap(options,points,margin,h('p','muted','Set a target for a win prompt, or leave it blank and finish matches manually.'))
+    else swap(options,h('p','muted','Tap the winner after each match. You can still keep score for individual matches.'))
+  }
+  update()
+  body.append(tabs,options,button('Done',()=>{
+    if (draft.score && !input.reportValidity()) return
+    draft.target = Number(input.value)
+    apply(draft)
+    close()
+  }))
+}
+
+export function bracket() {
+  const roster = players({onChange:refresh})
+  let format = {format:'knockout',side:'none',qualifiers:4,double:false,random:true}
+  let rules = {score:true,target:0,margin:1}
+  const formatRow = menuButton('trophy','Format','',()=>formatMenu(format,roster.names().length,draft=>{
+    format = draft
+    refresh()
+  }))
+  formatRow.classList.add('format-row')
+  const scoringRow = menuButton('flag','Match scoring','',()=>scoringMenu(rules,draft=>{
+    rules = draft
+    refresh()
+  }))
+
+  function refresh() {
     const n = roster.names().length
-    const roundRobin = format==='league' || format==='prelim'
-    const lower = format!=='league' && double
-    config.replaceChildren()
-    if (roundRobin) {
-      config.append(h('p','muted','Everyone plays everyone once · '+(n*(n-1)/2)+' matches. Ranked by wins, then point difference, points scored and seed.'))
-    }
-    if (format==='prelim') {
-      qualifiers = Math.min(qualifiers,n)
-      config.append(stepper('Advance to bracket',qualifiers,2,n,v=>{qualifiers=v;update()}).el)
-    }
-    if (format!=='league') {
-      config.append(h('strong','','Bracket'),
-        choose({single:'Single elimination',double:'Double elimination'},double?'double':'single',type=>{
-          double = type==='double'
-          update()
-        }))
-    }
-    if (lower) {
-      config.append(h('p','muted','Two losses knock you out. If the unbeaten finalist loses the grand final, play a reset final.'))
-    } else if (format!=='league' && (format==='prelim'?qualifiers:n)>=4) {
-      config.append(h('strong','','Placement games'),
-        choose({none:'None',bronze:'Third place',consolation:'Consolation bracket'},side,v=>{
-          side=v
-          update()
-        }))
-      if (side!=='none') config.append(h('p','muted',side==='bronze'
-        ? 'The two semifinal losers play for third.'
-        : 'Everyone who loses their first bracket match enters a separate knockout for the consolation title.'))
-    } else side='none'
-    config.append(toggle('Shuffle seeds',random,v=>{random=v}))
+    const description = []
+    if (format.format!=='knockout') description.push('Round robin')
+    if (format.format==='prelim') description.push('Top '+Math.min(n,format.qualifiers))
+    if (format.format!=='league') description.push(format.double?'Double elimination':'Single elimination')
+    if (placementAllowed(format,n) && format.side!=='none') description.push(format.side==='bronze'?'Third place':'Consolation')
+    formatRow.describe(description.join(' · '))
+    const goal = rules.target?'First to '+rules.target:'Keep score'
+    scoringRow.describe(rules.score?goal+(rules.margin===2?' · Win by two':''):'Pick winners')
   }
 
   function start() {
-    if (score && !target.reportValidity()) return
-    const names = random ? shuffle(roster.names()) : roster.names()
+    const names = format.random ? shuffle(roster.names()) : roster.names()
     const state = {
       names, members:names.map(name=>roster.members(name)),
-      format:format==='knockout' ? (double?'double':'single') : format,
-      qualifiers, double, side, score,
-      target:score ? Number(target.value) : 0, margin:winByTwo?2:1,
+      format:format.format==='knockout' ? (format.double?'double':'single') : format.format,
+      qualifiers:Math.min(names.length,format.qualifiers),double:format.double,
+      side:placementAllowed(format,names.length)?format.side:'none',
+      score:rules.score, target:rules.score?rules.target:0, margin:rules.score?rules.margin:1,
       temporary:roster.temporary(), results:[]
     }
     const launch = () => play(state)
@@ -112,15 +154,11 @@ export function bracket() {
       confirmAction('Replace tournament?', 'Starting a new tournament replaces the previous results on this device.', 'Start new', launch)
     } else launch()
   }
-  update()
-  updateScoring()
+
+  refresh()
   show(
     session && button([icon('history',19),'Resume tournament'],()=>play(session),'secondary'),
-    roster.el,
-    button([icon('users',19),'Generate teams'],()=>generateFrom(roster),'plain'),
-    h('section','stack tour-section',h('strong','','Format'),
-      choose(formats,format,v=>{format=v;update()}),config),
-    h('section','stack tour-section',scoring),
+    roster.el,formatRow,scoringRow,
     button('Start tournament',start))
 }
 
@@ -192,14 +230,18 @@ function play(state) {
     update()
     const lineup = ids.some(id=>state.members?.[id]?.length)
       ? h('div','row match-members',ids.map(id=>h('div','center',member(id)))) : null
-    const bypass = button('Pick winner without score',()=>{
-      confirmAction('Discard this score?', 'You can record a winner for this match without points.', 'Continue',()=>{
-        delete state.live
-        state.pick = true
-        play(state)
-      })
+    const bypass = button('Match options',()=>{
+      const panel = modal('Match options')
+      panel.body.append(button('Pick winner without score',()=>{
+        panel.close()
+        confirmAction('Discard this score?', 'You can record a winner for this match without points.', 'Continue',()=>{
+          delete state.live
+          state.pick = true
+          play(state)
+        })
+      },'secondary'))
     },'plain')
-    return [lineup,board,hint,finish,h('details','match-options',h('summary','','Match options'),bypass)]
+    return [lineup,board,hint,finish,bypass]
   }
 
   function pick() {
@@ -242,12 +284,8 @@ function standings(state,data) {
       format==='prelim' && index<qualifiers ? 'advancing':''))
   )
   const matches = data.games.slice(results.length,data.leagueSize)
-  const schedule = h('details','',h('summary','','Upcoming matches'))
-  schedule.ontoggle = ()=>{
-    if (!schedule.open || schedule.childElementCount>1) return
-    schedule.append(...matches.map(m=>h('div','match-line',h('small','',m.title),
-      h('strong','',names[m.a]+' vs '+names[m.b]))))
-  }
+  const schedule = popup('Upcoming matches',()=>matches.map(m=>h('div','match-line',h('small','',m.title),
+    h('strong','',names[m.a]+' vs '+names[m.b]))))
   return h('section','stack tour-section',
     h('h3','','Round robin · '+Math.min(results.length,data.leagueSize)+' / '+data.leagueSize),
     table,
@@ -257,16 +295,10 @@ function standings(state,data) {
 
 function historyPanel(state,data) {
   const previous = data.games.slice(0,state.results.length).reverse()
-  const list = h('div','stack')
-  const panel = h('details','match-history',h('summary','','Match history ('+previous.length+')'),list)
-  panel.ontoggle = ()=>{
-    if (!panel.open || list.childElementCount) return
-    list.append(...previous.map(m=>h('div','match-line',
-      h('small','muted','#'+(m.index+1)+' · '+m.stage+' · '+m.title),
-      ...[m.a,m.b].map((id,i)=>h('div','between',h('span','',m.winner===id && '✓ ',state.names[id]),
-        h('strong','',m.points?.[i] ?? (m.winner===id?'Won':'–')))))))
-  }
-  return panel
+  return popup('Match history ('+previous.length+')',()=>previous.map(m=>h('div','match-line',
+    h('small','muted','#'+(m.index+1)+' · '+m.stage+' · '+m.title),
+    ...[m.a,m.b].map((id,i)=>h('div','between',h('span','',m.winner===id && '✓ ',state.names[id]),
+      h('strong','',m.points?.[i] ?? (m.winner===id?'Won':'–')))))),'history')
 }
 
 function tree(names,name,rounds,current) {

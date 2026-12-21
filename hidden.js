@@ -1,4 +1,5 @@
-import { h, button, players, categories, stepper, hold, shuffle, deck, show } from './ui.js'
+import {players} from './players.js'
+import { h, button, categories, stepper, hold, shuffle, deck, show, swap } from './ui.js'
 import { impostor as words } from './words.js'
 
 // These are personal calls so that defending the opposite answer is a challenge.
@@ -167,8 +168,7 @@ export function impostor() {
   function updateLimit(size) {
     const max = Math.max(1, Math.floor((size - 1) / 2))
     count = stepper('Impostors', Math.min(count?.value() ?? 1, max), 1, max)
-    control.replaceChildren(count.el)
-    if (max === 1) control.append(h('p', 'muted', 'Use 5 or more players for multiple impostors.'))
+    swap(control, count.el, max === 1 && h('p', 'muted', 'Use 5 or more players for multiple impostors.'))
   }
   const group = players({ allowTeams: false, min: 3, count: 5, onChange: updateLimit })
   updateLimit(group.names().length)

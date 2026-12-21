@@ -200,19 +200,7 @@ header .wrap { min-height: 84px; padding-block: 14px }
 .hold:not(.peek .hold) { align-items: start; padding-block: 28px 32px }
 .hold .cover { align-self: end }
 .cover { display: grid; justify-items: center; gap: 12px; font-size: 19px }
-dialog {
-  width: min(450px, 100% - 28px);
-  border: var(--line);
-  border-radius: 24px;
-  box-shadow: var(--shadow);
-  padding: 20px;
-  background: var(--paper);
-  color: var(--ink);
-  max-height: 92dvh;
-}
-dialog::backdrop { background: #211d3788 }
 body:has(dialog[open]) { overflow: hidden }
-dialog > .between { margin-bottom: 18px }
 .group-line, .group-item { display: flex; align-items: center; gap: 12px }
 .group-item {
   flex: 1;
@@ -265,6 +253,8 @@ dialog > .between { margin-bottom: 18px }
 }
 @media (max-width: 370px) {
   .game-header .art { display: none }
+  .section-title { font-size: 30px; white-space: nowrap }
+  .home .compact { flex-shrink: 0 }
   .brand { max-width: 132px; line-height: 1 }
   .row > button { padding-inline: 8px }
   .chip { padding-inline: 11px; font-size: 15px }
@@ -275,8 +265,6 @@ dialog > .between { margin-bottom: 18px }
 .face-up, .choice { display: grid; align-content: center; min-height: 145px }
 .face-up { min-height: 215px }
 .choice .prompt { font-size: clamp(23px,6.4vw,30px) }
-details > * + * { margin-top: 16px }
-summary { cursor: pointer }
 canvas {
   width: min(100%, 57svh);
   aspect-ratio: 1;
@@ -309,14 +297,14 @@ canvas {
 }
 
 /* Suppress long-press selection and callouts only on interactive controls. */
-button, button *, summary, .game-tile, .tool-tile, .tool-check {
+button, button *, .game-tile, .tool-tile, .tool-check {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
 input, textarea { -webkit-user-select: text; user-select: text }
 button { -webkit-appearance: none; -webkit-text-fill-color: currentColor }
-.plain:not(.tools-jump), summary {
+.plain:not(.tools-jump) {
   color: var(--ink);
   background: #f3eeff;
   border: 2px solid #6a6285;
@@ -326,9 +314,6 @@ button { -webkit-appearance: none; -webkit-text-fill-color: currentColor }
   font-size: 16px;
   font-weight: 850;
 }
-summary { padding-inline: 16px }
-details { padding: 0; border: none }
-details[open] > summary { color: var(--ink); background: #e6deff }
 .play .options {
   position: relative;
   margin-top: 32px;
@@ -352,7 +337,6 @@ details[open] > summary { color: var(--ink); background: #e6deff }
   border-top: 2px solid #211d3728;
 }
 .order-actions button { padding-inline: 6px }
-.lineup > div:not(.row) { font-size: 16px; margin-top: 8px }
 @media (prefers-reduced-motion:no-preference) {
   @keyframes arrive {
     from { opacity: .38; transform: translateY(6px) scale(.99) }
@@ -362,7 +346,7 @@ details[open] > summary { color: var(--ink); background: #e6deff }
     from { opacity: .36; transform: translateY(4px) scale(.94) }
     to { opacity: 1; transform: none }
   }
-  .play > .card:not(.hold), .play > .center, .enter:not(.hold), .hold.enter .cover, dialog[open], details[open] > :not(summary) {
+  .enter:not(.hold), .hold.enter .cover {
     animation: arrive .22s ease-out;
   }
   .hold.pressing > *, .rank-current .prompt, .rank-slot:disabled > span {

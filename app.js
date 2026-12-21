@@ -1,9 +1,9 @@
-import {h, button, icon, iconButton, groupPicker, show, leave, confirmAction} from './ui.js'
+import {h, button, icon, iconButton, slide, show, leave, confirmAction} from './ui.js'
 import {impostor, lobbyist} from './hidden.js'
 import {rank} from './rank.js'
 import {reverse} from './reverse.js'
 import {bracket} from './tools.js'
-import {teams} from './teams.js'
+import {teams,openPlayers} from './players.js'
 import {scores} from './scores.js'
 import {charades, drawing, lips, categories, rather, debate} from './prompts.js'
 
@@ -66,7 +66,7 @@ function home() {
   const logo = h('img','logo')
   logo.src = document.querySelector('link[rel=icon]').href
   logo.alt = ''
-  const groups = button([icon('users',20),'Groups'],() => groupPicker(),'secondary compact')
+  const groups = button([icon('users',20),'Players'],openPlayers,'secondary compact')
   const jump = button([icon('wrench',19),'Tools'],() => {
     document.querySelector('#tools').scrollIntoView({block:'center'})
     document.querySelector('.tool-tile').focus({preventScroll:true})
@@ -90,13 +90,18 @@ function route() {
   const entry = Object.hasOwn(entries,id) && entries[id]
   document.body.style.setProperty('--accent',entry?.[1] || '#cbbaff')
   view.className = entry ? 'play' : 'wrap home'
-  if (!entry) return home()
+  if (!entry) {
+    home()
+    slide(header.firstElementChild,true)
+    return
+  }
   const [title,,start] = entry
   const back = iconButton('arrow-left','All games',() => { location.hash = '' })
   const reset = iconButton('rotate-ccw','Restart setup',() => {
     confirmAction('Back to setup?', 'Leave this round and return to the options for ' + title + '?', 'Restart', route)
   })
   header.replaceChildren(h('div','game-header between',back,h('h1','',picture(id),title),reset))
+  slide(header.firstElementChild)
   document.title = title + ' · ' + homeTitle
   start()
 }

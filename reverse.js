@@ -1,4 +1,4 @@
-import { h, button, show, onLeave, categories, deck, hold, icon } from './ui.js'
+import { h, button, show, segments, swap, onLeave, categories, deck, hold, icon } from './ui.js'
 import { reverseWords, reversePhrases } from './words.js'
 
 const maxSeconds = 10
@@ -40,13 +40,14 @@ export function reverse() {
   let bank, next, prompt, sample, clue
   let context, playing, take
 
-  function setup(selection) {
-    bank = selection
-    function mode(name, choice) {
-      const toggle = button(name, () => setup(choice), 'chip')
-      toggle.setAttribute('aria-pressed', String(bank === choice))
-      return toggle
-    }
+  function setup() {
+    bank = words
+    const filters = h('div', 'stack', bank.el)
+    const mode = segments({words:'Words', phrases:'Phrases'}, 'words', key => {
+      mode.select(key)
+      bank = key === 'words' ? words : phrases
+      swap(filters, bank.el)
+    })
     const start = button('Start round', () => {
       next = deck(bank.pool())
       newRound()
@@ -54,8 +55,7 @@ export function reverse() {
     start.disabled = !available
     show(
       h('p', '', 'Record a secret word or phrase. Copy how it sounds backwards, then let someone guess from your reversed imitation.'),
-      h('div', 'row', mode('Words', words), mode('Phrases', phrases)),
-      bank.el,
+      mode, filters,
       h('p', 'muted', available
         ? 'Clips stay on this device and disappear when you leave or start a new round.'
         : 'Recording needs a browser with microphone support. Open this page over HTTPS in Safari or Chrome.'),
@@ -256,5 +256,5 @@ export function reverse() {
     current?.stop?.()
     context?.close()
   })
-  setup(words)
+  setup()
 }
