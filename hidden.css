@@ -18,3 +18,8 @@
 
 .lobby-yes { background: #95f0cf; }
 .lobby-no { background: #ffb8cb; }
+
+/* Reserve the space for a multi-line assignment before it is revealed. */
+.play > .hold {
+  min-height: 248px;
+}

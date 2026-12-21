@@ -1,101 +1,3 @@
-.tool-action,
-.tool-random {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.tool-steps {
-  align-items: center;
-  justify-content: center;
-}
-
-.tool-steps .chip {
-  min-width: 42px;
-}
-
-.tool-counter {
-  display: grid;
-  grid-template-columns: minmax(4.5em, 1fr) 48px minmax(2.5em, auto) 48px;
-  align-items: center;
-  gap: 6px;
-  padding: 10px;
-  background: white;
-  border: var(--line);
-  border-radius: 20px;
-  box-shadow: var(--shadow);
-  overflow-wrap: anywhere;
-}
-
-.tool-total {
-  text-align: center;
-  font-size: 24px;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-}
-
-.tool-point {
-  display: grid;
-  place-items: center;
-  height: 48px;
-  padding: 0;
-  border-radius: 14px;
-  border: var(--line);
-  background: var(--paper);
-  touch-action: manipulation;
-}
-
-.tool-point.tool-add {
-  background: var(--accent);
-}
-
-.tool-point:active {
-  transform: scale(.93);
-}
-
-.tool-team-actions > :first-child {
-  flex: 1.8;
-}
-
-.tool-teams {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.tool-team {
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  padding: 0;
-}
-
-.tool-team h3 {
-  background: var(--accent);
-  padding: 10px 12px;
-  border-bottom: var(--line);
-}
-
-.tool-team ul {
-  margin: 0;
-  padding: 12px;
-  list-style: none;
-  display: grid;
-  gap: 8px;
-}
-
-.tool-random {
-  min-height: 44px;
-  justify-content: start;
-  cursor: pointer;
-}
-
-.tool-random input {
-  width: 22px;
-  height: 22px;
-  accent-color: var(--purple);
-}
-
 /* Each round has half as many matches in the same vertical space.
    Elbows span half a match slot, connecting each pair to its winner. */
 .tool-tree {
@@ -180,3 +82,35 @@
   border-top: none;
   border-bottom: var(--line);
 }
+.tool-tree.separate .tool-match::before, .tool-tree.separate .tool-match::after { display: none }
+.tool-match > *, .tool-pair .between > span { min-width: 0 }
+.tool-pair .between > strong { flex: none }
+.tour-section { padding-top: 18px; border-top: 2px solid #211d3726 }
+.tour-target { display: grid; grid-template-columns: 1fr minmax(100px, 40%); align-items: center; gap: 8px }
+.tool-check { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer }
+.tool-check input { width: 23px; height: 23px; margin: 0 }
+.tour-table, .match-line {
+  background: white;
+  border-radius: 16px;
+  border: var(--line);
+  overflow: hidden;
+}
+.tour-standing {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) repeat(4,minmax(27px,11%));
+  padding: 9px;
+  font-size: 15px;
+  gap: 2px;
+}
+.tour-standing + .tour-standing { border-top: 1px solid #211d3729 }
+.tour-heading { font-weight: 900; background: var(--ink); color: white }
+.tour-standing span:not(:first-child) { text-align: right }
+.tour-standing.advancing { background: #dbfaec }
+.match-line { padding: 11px 16px; display: grid; gap: 5px }
+.match-members { align-items: start; margin-bottom: -6px }
+.match-options { padding-block: 0; border: none }
+.podium .icon { margin: auto }
+.podium .stack { border-top: 2px solid #211d3720; padding-top: 12px; gap: 4px }
+.tour-section .chips { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)) }
+.tour-section .chips .chip { width: 100%; padding-inline: 7px; border-radius: 14px }
+.tour-section .chips .chip:last-child:nth-child(odd) { grid-column: 1/-1 }

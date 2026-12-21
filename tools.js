@@ -1,258 +1,292 @@
-import { h, button, show, players, stepper, shuffle, save, load, icon } from './ui.js'
+import { h, button, players, stepper, shuffle, save, load, icon, show, modal, confirmAction } from './ui.js'
+import { tournament, matchWinner } from './tournament.js'
+import { scoreBlocks } from './scores.js'
+import { generateFrom } from './teams.js'
 
-// One resumable session per tool. Starting another utility never clears it.
-const sessions = new Map()
-function remember(key, value) {
-  sessions.set(key, value)
-  if (!value.temporary) save(key, value)
+let session = load('bracket')
+
+const formats = {
+  knockout:'Knockout',
+  league:'Round robin',
+  prelim:'Round robin + bracket'
 }
 
-function resume(key, label, render) {
-  const state = sessions.get(key) ?? load(key)
-  if (!state) return null
-  return button(label, () => render(state), 'secondary')
-}
-
-function action(symbol, label, callback, variant = 'secondary') {
-  return button(h('span', 'tool-action', icon(symbol, 18), label), callback, variant)
-}
-
-export function scores() {
-  const roster = players({min: 1, count: 2})
-  show(
-    h('p', '', 'Add or subtract points as you play. Use player names, team names or just numbers.'),
-    resume('scores', 'Resume scoreboard', scoreboard),
-    roster.el,
-    button('Start new scoreboard', () => {
-      const names = roster.names()
-      scoreboard({ names, temporary: roster.temporary(), points: names.map(() => 0), history: [], step: 1 })
-    })
-  )
-}
-
-function scoreboard(state) {
-  let undo
-  let reset
-  const { names, history } = state
-  const amounts = [1, 5, 10]
-  const steps = amounts.map(n => button(String(n), () => {
-    state.step = n
-    update()
-  }, 'chip'))
-
-  function change(fn) {
-    history.push([...state.points])
-    if (history.length > 100) history.shift()
-    fn()
-    update()
-  }
-
-  const counters = names.map((name, i) => {
-    const pointButton = direction => button(
-      icon(direction > 0 ? 'plus' : 'minus', 24),
-      () => change(() => { state.points[i] += direction * state.step }),
-      direction > 0 ? 'tool-point tool-add' : 'tool-point'
-    )
-    const total = h('output', 'tool-total')
-    total.setAttribute('aria-label', name + ' score')
-    const minus = pointButton(-1)
-    const plus = pointButton(1)
-    return { total, minus, plus, el: h('div', 'tool-counter',
-      h('strong', '', name), minus, total, plus
-    ) }
+function choose(labels, value, change) {
+  const choices = Object.entries(labels).map(([id,text])=>{
+    const b = button(text,()=>{
+      choices.forEach(btn=>{btn.ariaPressed = String(btn===b)})
+      change(id)
+    },'chip')
+    b.ariaPressed = String(value===id)
+    return b
   })
-
-  // Keep the rows and controls in place even during rapid taps.
-  function update() {
-    remember('scores', state)
-    undo.disabled = !history.length
-    reset.disabled = !state.points.some(Boolean)
-    steps.forEach((el, i) => el.setAttribute('aria-pressed', amounts[i] === state.step))
-    counters.forEach(({total, minus, plus}, i) => {
-      total.value = state.points[i]
-      minus.setAttribute('aria-label', 'Subtract ' + state.step + ' from ' + names[i])
-      plus.setAttribute('aria-label', 'Add ' + state.step + ' to ' + names[i])
-    })
-  }
-
-  undo = action('undo-2', 'Undo', () => {
-    state.points = history.pop()
-    update()
-  })
-  reset = action('rotate-ccw', 'Reset', () => change(() => state.points.fill(0)))
-  update()
-  show(
-    h('div', 'chips tool-steps', h('span', 'eyebrow', 'Per tap'), steps),
-    h('div', 'stack', counters.map(x => x.el)),
-    h('div', 'row', undo, reset)
-  )
+  return h('div','chips',choices)
 }
 
-export function teams() {
-  let count
-  const picker = h('div')
-  function setLimit(n) {
-    const previous = count?.value() ?? 2
-    count = stepper('Teams', Math.min(previous, n), 2, n)
-    picker.replaceChildren(count.el)
-  }
-  const roster = players({count: 6, onChange: setLimit})
-  setLimit(roster.names().length)
-
-  show(
-    h('p', '', 'Split the group into random teams as evenly as possible.'),
-    resume('teams', 'View last teams', teamList),
-    roster.el,
-    picker,
-    action('shuffle', 'Make teams', () => {
-      const names = roster.names()
-      const n = Math.min(count.value(), names.length)
-      teamList({ names, temporary: roster.temporary(), groups: deal(names, n), previous: null })
-    }, 'primary')
-  )
-}
-
-function deal(names, n, previous) {
-  const groups = Array.from({length: n}, () => [])
-  shuffle(names).forEach((name, i) => groups[i % n].push(name))
-
-  // A redraw should change teammates, not just the order of the teams.
-  if (previous && names.length > n &&
-      groups.every(team => previous.some(old => team.every(name => old.includes(name))))) {
-    const first = groups[0][0]
-    groups[0][0] = groups[1][0]
-    groups[1][0] = first
-  }
-  return groups
-}
-
-function teamList(state) {
-  const { names, groups, previous } = state
-  remember('teams', state)
-  const redo = action('shuffle', 'Shuffle again', () => {
-    teamList({ ...state, groups: deal(names, groups.length, groups), previous: groups })
-  }, 'primary')
-  const undo = action('undo-2', 'Undo', () => teamList({ ...state, groups: previous, previous: null }))
-  undo.disabled = !previous
-
-  show(
-    h('div', 'row tool-team-actions', redo, undo),
-    h('div', 'tool-teams', groups.map((team, i) =>
-      h('section', 'card tool-team',
-        h('h3', '', 'Team ' + (i + 1)),
-        h('ul', '', team.map(name => h('li', '', name)))
-      )
-    ))
-  )
+function toggle(text,checked,change) {
+  const input = h('input')
+  input.type = 'checkbox'
+  input.checked = checked
+  input.onchange = () => change(input.checked)
+  return h('label','tool-check',input,text)
 }
 
 export function bracket() {
-  const roster = players()
-  const random = h('input')
-  random.type = 'checkbox'
-  random.checked = true
+  let manualScoring = false
+  const roster = players({onChange:()=>{
+    if (!manualScoring && roster.members(roster.names()[0]).length && !score) {
+      score = true
+      updateScoring()
+    }
+    update()
+  }})
+  const config = h('div','stack')
+  const scoring = h('div','stack')
+  let format = 'knockout', side = 'none', qualifiers = 4
+  let random = true, double = false, winByTwo = false
+  let score = !!roster.members(roster.names()[0]).length
+  const target = h('input')
+  target.type = 'number'
+  target.inputMode = 'numeric'
+  target.placeholder = 'Optional'
+  target.min = 1
+  target.max = 99999
+  function updateScoring() {
+    scoring.replaceChildren(h('strong','','Match scoring'),
+      choose({off:'Pick winners',on:'Keep score'},score?'on':'off',v=>{
+        manualScoring = true
+        score = v==='on'
+        updateScoring()
+      }))
+    if (score) scoring.append(
+      h('label','tour-target',h('span','','Points to win'),target),
+      toggle('Win by two',winByTwo,v=>{winByTwo=v}),
+      h('p','muted','Set a target for a win prompt, or leave it blank and finish matches manually.'))
+  }
+  function update() {
+    const n = roster.names().length
+    const roundRobin = format==='league' || format==='prelim'
+    const lower = format!=='league' && double
+    config.replaceChildren()
+    if (roundRobin) {
+      config.append(h('p','muted','Everyone plays everyone once · '+(n*(n-1)/2)+' matches. Ranked by wins, then point difference, points scored and seed.'))
+    }
+    if (format==='prelim') {
+      qualifiers = Math.min(qualifiers,n)
+      config.append(stepper('Advance to bracket',qualifiers,2,n,v=>{qualifiers=v;update()}).el)
+    }
+    if (format!=='league') {
+      config.append(h('strong','','Bracket'),
+        choose({single:'Single elimination',double:'Double elimination'},double?'double':'single',type=>{
+          double = type==='double'
+          update()
+        }))
+    }
+    if (lower) {
+      config.append(h('p','muted','Two losses knock you out. If the unbeaten finalist loses the grand final, play a reset final.'))
+    } else if (format!=='league' && (format==='prelim'?qualifiers:n)>=4) {
+      config.append(h('strong','','Placement games'),
+        choose({none:'None',bronze:'Third place',consolation:'Consolation bracket'},side,v=>{
+          side=v
+          update()
+        }))
+      if (side!=='none') config.append(h('p','muted',side==='bronze'
+        ? 'The two semifinal losers play for third.'
+        : 'Everyone who loses their first bracket match enters a separate knockout for the consolation title.'))
+    } else side='none'
+    config.append(toggle('Shuffle seeds',random,v=>{random=v}))
+  }
+
+  function start() {
+    if (score && !target.reportValidity()) return
+    const names = random ? shuffle(roster.names()) : roster.names()
+    const state = {
+      names, members:names.map(name=>roster.members(name)),
+      format:format==='knockout' ? (double?'double':'single') : format,
+      qualifiers, double, side, score,
+      target:score ? Number(target.value) : 0, margin:winByTwo?2:1,
+      temporary:roster.temporary(), results:[]
+    }
+    const launch = () => play(state)
+    if (session && !state.temporary) {
+      confirmAction('Replace tournament?', 'Starting a new tournament replaces the previous results on this device.', 'Start new', launch)
+    } else launch()
+  }
+  update()
+  updateScoring()
   show(
-    h('p', '', 'Play a single-elimination tournament. Tap each winner to move them to the next round.'),
-    resume('bracket', 'Resume tournament', tournamentView),
+    session && button([icon('history',19),'Resume tournament'],()=>play(session),'secondary'),
     roster.el,
-    h('label', 'tool-random', random, 'Shuffle players before seeding'),
-    button('Start new tournament', () => {
-      const names = roster.names()
-      tournamentView({ names: random.checked ? shuffle(names) : names, temporary: roster.temporary(), results: [] })
+    button([icon('users',19),'Generate teams'],()=>generateFrom(roster),'plain'),
+    h('section','stack tour-section',h('strong','','Format'),
+      choose(formats,format,v=>{format=v;update()}),config),
+    h('section','stack tour-section',scoring),
+    button('Start tournament',start))
+}
+
+function play(state) {
+  session = state
+  const {names,results,margin=1,target=0} = state
+  const data = tournament(state)
+  const game = data.games[results.length]
+  const {champion,runnerUp,third,consolation} = data
+  const warning = h('p','muted')
+  function persist() {
+    const local = state.temporary || !save('bracket',state)
+    warning.hidden = !local
+    warning.textContent = local ? 'This tournament only lasts until this page is reloaded.' : ''
+  }
+
+  function result(winner, points) {
+    results.push({winner,points})
+    delete state.live
+    play(state)
+  }
+
+  function undo() {
+    confirmAction('Reopen last match?', 'Return to the previous match. Any points in the current match will be discarded.', 'Reopen', ()=>{
+      delete state.pick
+      const last = results.pop()
+      if (last.points) state.live = {points:last.points,history:[]}
+      else delete state.live
+      play(state)
     })
-  )
-}
-
-// Mirror the seeds on each expansion so first-round byes are spread
-// across the bracket. Shuffling the roster first makes the seeds random.
-function tournament(size, results) {
-  let slots = [0, 1]
-  while (slots.length < size) {
-    const last = 2 * slots.length - 1
-    slots = slots.flatMap(seed => [seed, last - seed])
   }
 
-  // Only the first round has byes. An empty slot in a later round
-  // means a previous match still needs a winner.
-  slots = slots.map(seed => seed < size ? seed : null)
-  const rounds = []
-  let played = 0
-  let current
-  while (slots.length > 1) {
-    const matches = []
-    const next = []
-    for (let i = 0; i < slots.length; i += 2) {
-      const a = slots[i]
-      const b = slots[i + 1]
-      const bye = !rounds.length && b === null
-      const winner = bye ? a : results[played++] ?? null
-      const match = { a, b, bye, winner }
-      if (!current && winner === null) current = match
-      matches.push(match)
-      next.push(winner)
+  function member(id) {
+    const people = state.members?.[id]
+    return people?.length ? h('small','',people.join(', ')) : null
+  }
+
+  function scoring() {
+    state.live ??= {points:[0,0],history:[]}
+    const {points,history} = state.live
+    const ids = [game.a,game.b]
+    const rule = [target && 'First to '+target,margin>1 && 'Win by two'].filter(Boolean).join(' · ')
+    const finish = button('Finish match',confirm)
+    const hint = h('p','center muted')
+    function confirm() {
+      const side = matchWinner(points,target,margin)
+      if (side===null) return
+      const winner = ids[side]
+      const {body,close} = modal('Did '+names[winner]+' win?')
+      body.append(h('h2','center prompt',points.join(' – ')),
+        button('Confirm win',()=>{close();result(winner,points)}),
+        button('Keep playing',close,'secondary'))
     }
-    const title = ({2: 'Final', 4: 'Semifinals', 8: 'Quarterfinals'})[slots.length]
-      ?? 'Round of ' + slots.length
-    rounds.push({ title, matches })
-    slots = next
+    function update() {
+      const win = matchWinner(points,target,margin)!==null
+      finish.disabled = !win
+      hint.textContent = rule || 'Finish when one side is ahead.'
+      return win
+    }
+    // Once the group elects to keep playing, wait for a new winning
+    // position before prompting again. Finish match stays available.
+    let lastLeader = matchWinner(points,target,margin)
+    const board = scoreBlocks({names:ids.map(id=>names[id]),points,history,min:0,onChange:()=>{
+      persist()
+      const leader = matchWinner(points,target,margin)
+      if (update() && target && leader!==lastLeader) confirm()
+      lastLeader = leader
+    }})
+    update()
+    const lineup = ids.some(id=>state.members?.[id]?.length)
+      ? h('div','row match-members',ids.map(id=>h('div','center',member(id)))) : null
+    const bypass = button('Pick winner without score',()=>{
+      confirmAction('Discard this score?', 'You can record a winner for this match without points.', 'Continue',()=>{
+        delete state.live
+        state.pick = true
+        play(state)
+      })
+    },'plain')
+    return [lineup,board,hint,finish,h('details','match-options',h('summary','','Match options'),bypass)]
   }
-  return { rounds, current, champion: slots[0] }
+
+  function pick() {
+    const winner = id => button(h('span','stack',names[id],member(id)),()=>{
+      delete state.pick
+      result(id,null)
+    },'secondary')
+    return [h('div','card stack center tint',h('h2','','Tap the winner'),winner(game.a),winner(game.b)),
+      button('Keep score for this match',()=>{
+        delete state.pick
+        state.live = {points:[0,0],history:[]}
+        play(state)
+      },'secondary')]
+  }
+
+  function podium() {
+    const place = (title,id) => id != null && h('div','stack',h('span','eyebrow',title),h('h3','',names[id]),member(id))
+    return h('section','card tint stack center podium',icon('trophy',42),h('p','eyebrow','Champion'),
+      h('h2','prompt',names[champion]),member(champion),
+      place('Runner-up',runnerUp),place('Third place',third),place('Consolation winner',consolation))
+  }
+
+  const title = game && h('div','center',h('p','eyebrow',game.stage+' · Match '+(results.length+1)),h('h2','',game.title))
+  const body = game ? (state.live || (state.score && !state.pick) ? scoring() : pick()) : [podium()]
+  persist()
+  show(title,...body,warning,
+    results.length>0 && historyPanel(state,data),
+    data.leagueSize && standings(state,data),
+    ...[...data.stages].filter(([name])=>name!=='Round robin').map(([name,rounds])=>tree(names,name,rounds,game)),
+    results.length>0 && button([icon('undo-2',18),'Undo last match'],undo,'plain'),
+    button('Tournament options',bracket,'plain options'))
 }
 
-function tournamentView(state) {
-  const { names, results } = state
-  remember('bracket', state)
-  const { rounds, current, champion } = tournament(names.length, results)
-  const pick = player => button(names[player], () => {
-    results.push(player)
-    tournamentView(state)
-  }, 'secondary')
+function standings(state,data) {
+  const {names,format,qualifiers,results}=state
+  const line = (values,cls='')=> h('div','tour-standing '+cls, values.map(value=>h('span','',value)))
+  const table = h('div','tour-table',
+    line(['Standings','W','L','+/−','Pts'],'tour-heading'),
+    data.standings.map((row,index)=>line([(index+1)+'. '+names[row.id],row.wins,row.losses,row.diff,row.scored],
+      format==='prelim' && index<qualifiers ? 'advancing':''))
+  )
+  const matches = data.games.slice(results.length,data.leagueSize)
+  const schedule = h('details','',h('summary','','Upcoming matches'))
+  schedule.ontoggle = ()=>{
+    if (!schedule.open || schedule.childElementCount>1) return
+    schedule.append(...matches.map(m=>h('div','match-line',h('small','',m.title),
+      h('strong','',names[m.a]+' vs '+names[m.b]))))
+  }
+  return h('section','stack tour-section',
+    h('h3','','Round robin · '+Math.min(results.length,data.leagueSize)+' / '+data.leagueSize),
+    table,
+    h('p','muted',(format==='prelim'?'Top '+qualifiers+' advance. ':'')+'Ties go to point difference, points scored, then initial seed.'),
+    matches.length>0 && schedule)
+}
 
-  const stage = current
-    ? h('div', 'card tint center stack',
-        h('p', 'eyebrow', rounds.find(r => r.matches.includes(current)).title +
-          ' · Match ' + (results.length + 1) + '/' + (names.length - 1)),
-        h('h2', '', 'Tap the winner'),
-        pick(current.a), pick(current.b))
-    : h('div', 'card tint center stack',
-        h('div', '', icon('trophy', 40)),
-        h('p', 'eyebrow', 'Champion'), h('h2', 'prompt', names[champion]))
+function historyPanel(state,data) {
+  const previous = data.games.slice(0,state.results.length).reverse()
+  const list = h('div','stack')
+  const panel = h('details','match-history',h('summary','','Match history ('+previous.length+')'),list)
+  panel.ontoggle = ()=>{
+    if (!panel.open || list.childElementCount) return
+    list.append(...previous.map(m=>h('div','match-line',
+      h('small','muted','#'+(m.index+1)+' · '+m.stage+' · '+m.title),
+      ...[m.a,m.b].map((id,i)=>h('div','between',h('span','',m.winner===id && '✓ ',state.names[id]),
+        h('strong','',m.points?.[i] ?? (m.winner===id?'Won':'–')))))))
+  }
+  return panel
+}
 
-  const undo = action('undo-2', 'Undo last match', () => {
-    results.pop()
-    tournamentView(state)
-  })
-  undo.disabled = !results.length
-
+function tree(names,name,rounds,current) {
   function node(match) {
-    function side(player) {
-      const won = player !== null && player === match.winner
-      const label = player === null ? (match.bye ? 'Bye' : 'TBD') : names[player]
-      const side = h('div', won ? 'tool-winner' : '', label)
-      if (won) side.setAttribute('aria-label', label + ' advances')
-      return side
+    function side(player,i) {
+      const won = player!=null && player===match.winner
+      const label = player === null ? 'Bye' : names[player] ?? 'TBD'
+      return h('div',won?'between tool-winner':'between',h('span','',label),h('strong','',match.points?.[i]))
     }
-    return h('div', 'tool-match',
-      h('div', match === current ? 'tool-pair tool-current' : 'tool-pair',
-        side(match.a), side(match.b)
-      )
-    )
+    return h('div','tool-match',h('div',match===current?'tool-pair tool-current':'tool-pair',
+      side(match.a,0),side(match.b,1)))
   }
-  const tree = h('div', 'tool-tree', rounds.map(round =>
-    h('section', '', h('h3', '', round.title), round.matches.map(node))
-  ))
-  tree.tabIndex = 0
-  tree.setAttribute('aria-label', 'Tournament bracket')
-  show(
-    stage,
-    undo,
-    current && rounds[0].matches.some(m => m.bye)
-      ? h('p', 'muted', 'A bye means the player goes straight to the next round.')
-      : null,
-    rounds.length > 2 && h('p', 'muted center', 'Scroll sideways to see all rounds.'),
-    tree
-  )
-  // Keep the active round visible without scrolling the whole page.
-  const focus = tree.querySelector('.tool-current') ?? tree.lastElementChild
-  tree.scrollLeft = Math.max(0, focus.getBoundingClientRect().right - tree.getBoundingClientRect().right + 10)
+  const connected = ['Winners','Knockout','Consolation'].includes(name)
+  const grid = h('div',connected?'tool-tree':'tool-tree separate',rounds.map(round=>
+    h('section','',h('h3','',round.title),round.matches.map(node))))
+  grid.tabIndex = 0
+  grid.setAttribute('aria-label',name+' bracket')
+  requestAnimationFrame(()=>{
+    const focus = grid.querySelector('.tool-current') ?? grid.lastElementChild
+    grid.scrollLeft = Math.max(0,focus.getBoundingClientRect().right-grid.getBoundingClientRect().right+10)
+  })
+  return h('section','stack tour-section',h('h3','',name+' bracket'),grid)
 }

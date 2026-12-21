@@ -2,7 +2,9 @@ import {h, button, icon, iconButton, groupPicker, show, leave, confirmAction} fr
 import {impostor, lobbyist} from './hidden.js'
 import {rank} from './rank.js'
 import {reverse} from './reverse.js'
-import {teams, bracket, scores} from './tools.js'
+import {bracket} from './tools.js'
+import {teams} from './teams.js'
+import {scores} from './scores.js'
 import {charades, drawing, lips, categories, rather, debate} from './prompts.js'
 
 const games = {

@@ -199,15 +199,14 @@ export function rank() {
   function play(name, options, next) {
     let turn = 0
     const label = h('p', 'eyebrow')
-    const current = h('h2', 'prompt')
-    const prompt = h('div', 'rank-current card tint center', label, current)
+    const prompt = h('div', 'rank-current card center')
     prompt.setAttribute('aria-live', 'polite')
     prompt.setAttribute('aria-atomic', 'true')
     const slots = h('div', 'rank-slots')
 
     function reveal() {
       label.textContent = `Item ${turn + 1} of ${options.length}`
-      current.textContent = options[turn]
+      prompt.replaceChildren(label, h('h2','prompt',options[turn]))
     }
 
     function place(slot, position) {
@@ -222,7 +221,7 @@ export function rank() {
           slots,
           next && button('New list', next),
           button('Pass & rank the same list', () => handOff(name, options, next), next ? 'secondary' : 'primary'),
-          button(next ? 'Change settings' : 'Edit this list', () => setup(!next), 'plain'),
+          button(next ? 'Change settings' : 'Edit this list', () => setup(!next), 'plain options'),
         )
       }
     }

@@ -65,6 +65,12 @@ export function deck(array) {
   }
 }
 
+const colors = ['#bdebd7','#ffd693','#c9c1ff','#ffbdd1','#addfff','#ffe598']
+let colorIndex = 0
+export function nextColor() {
+  return colors[colorIndex++ % colors.length]
+}
+
 const cleanups = new Set()
 export function onLeave(callback) { cleanups.add(callback) }
 export function leave() {
@@ -76,6 +82,11 @@ export function leave() {
 export function show(...children) {
   const view = document.querySelector('#view')
   view.replaceChildren(...children.flat(Infinity).filter(child => child != null && child !== false))
+  // Use one color per handoff, independent of the secret or role.
+  const card = view.querySelector('.tint:not(.hold):has(.prompt), .choice.tint')
+  if (card && !card.style.getPropertyValue('--accent') && !card.classList.contains('rank-current')) {
+    card.style.setProperty('--accent',nextColor())
+  }
   view.focus({preventScroll:true})
   window.scrollTo(0, 0)
 }
@@ -130,6 +141,7 @@ export function hold(secret, onReveal = () => {}, label = 'Hold to reveal') {
   const cover = h('span','cover',icon('eye',32),label)
   const answer = typeof secret === 'string' ? h('span','prompt',secret) : secret
   const panel = button(cover, () => {}, 'hold card tint')
+  panel.style.setProperty('--accent',nextColor())
   function reveal() {
     if (panel.contains(answer)) return
     panel.replaceChildren(answer)
@@ -190,7 +202,23 @@ export function confirmAction(title, message, action, callback) {
 const groups = load('groups', [])
 let current = load('activeGroup')
 let temporary = null
+let teams = load('playingTeams')
+let usingTeams = load('useTeams', false)
+
+function useTeams(enabled) {
+  usingTeams = enabled
+  save('useTeams', enabled && !teams?.temporary)
+}
+
+// Keep the original group selected for individual games and the team editor.
+export function publishTeams({groups, labels, temporary}) {
+  teams = {id:'teams', title:'Teams', names:[...labels], groups:groups.map(g => [...g]), temporary}
+  if (!temporary) save('playingTeams', teams)
+  useTeams(true)
+}
+
 function remember(id) {
+  useTeams(false)
   current = id
   save('activeGroup',id === 'once' ? null : id)
 }
@@ -247,8 +275,40 @@ export function groupPicker(choose, min = 1, max = 64) {
     function parse() {
       return names.value.split(/[\n,]+/).map(name => name.trim()).filter(Boolean)
     }
+    const reorder = button([icon('list-ordered',18),'Reorder'],() => {
+      const list = parse()
+      const modalUI = modal('Player order')
+      const rows = h('div','stack')
+      function draw(focus) {
+        rows.replaceChildren(...list.map((name,i) => {
+          function move(to) {
+            list.splice(i,1)
+            list.splice(to,0,name)
+            draw(to)
+          }
+          const up = iconButton('arrow-up','Move '+name+' up',()=>move(i-1))
+          const down = iconButton('arrow-down','Move '+name+' down',()=>move(i+1))
+          up.disabled = !i
+          down.disabled = i === list.length - 1
+          return h('div','between',h('strong','',i+1+'. '+name),h('div','stepper',up,down))
+        }))
+        rows.children[focus]?.scrollIntoView({block:'nearest'})
+      }
+      const shuffleList = button([icon('shuffle',18),'Shuffle'],()=>{
+        list.splice(0,list.length,...shuffle(list))
+        draw()
+      },'secondary')
+      const done = button('Done',()=>{
+        names.value = list.join('\n')
+        names.oninput()
+        modalUI.close()
+      })
+      modalUI.body.append(rows,h('div','row order-actions',shuffleList,done))
+      draw()
+    },'secondary compact')
     names.oninput = () => {
       const count = parse().length
+      reorder.disabled = count < 2
       note.textContent = count + (count === 1 ? ' player' : ' players')
     }
     names.oninput()
@@ -294,7 +354,7 @@ export function groupPicker(choose, min = 1, max = 64) {
         list()
       })
     },'plain'))
-    body.replaceChildren(title,h('strong','','One name per line or separate with commas'), names,note,actions)
+    body.replaceChildren(title,h('strong','','One name per line or separate with commas'), names,h('div','between',note,reorder),actions)
     names.focus()
   }
 
@@ -302,9 +362,10 @@ export function groupPicker(choose, min = 1, max = 64) {
   else list()
 }
 
-export function players({min=2,max=32,count=4,onChange=()=>{}}={}) {
+export function players({min=2,max=64,count=4,onChange=()=>{},allowTeams=true,included}={}) {
   const el = h('section','stack')
-  let group = selectedGroup()
+  const available = allowTeams && teams?.names.length >= min
+  let group = available && usingTeams ? teams : selectedGroup()
   let roster
   const numbers = stepper('Players',count,min,max,notify)
   function names() {
@@ -316,6 +377,7 @@ export function players({min=2,max=32,count=4,onChange=()=>{}}={}) {
   }
   function select(next) {
     group = next
+    included = null
     render()
     notify()
   }
@@ -327,6 +389,10 @@ export function players({min=2,max=32,count=4,onChange=()=>{}}={}) {
     }
     if (group) {
       roster = group.names.slice(0,max)
+      if (included) {
+        roster = roster.filter(name => included.includes(name))
+        included = null
+      }
       const heading = h('strong')
       const chips = group.names.map(name => button(name, () => {
         if (roster.includes(name)) roster = roster.filter(n => n !== name)
@@ -348,8 +414,27 @@ export function players({min=2,max=32,count=4,onChange=()=>{}}={}) {
     } else el.append(numbers.el)
     const options = h('div','row', button([icon('users',19),group?'Groups':'Use names'],() => groupPicker(select,min,max),'secondary'))
     if (group) options.append(button('Use numbers',() => {remember(null);select(null)},'plain'))
+    if (available && group !== teams) {
+      el.append(button([icon('users',18),'Use teams ('+teams.names.length+')'],()=>{
+        useTeams(true)
+        select(teams)
+      },'secondary'))
+    } else if (group && group === teams) {
+      const lineup = h('details','lineup',h('summary','','Team members & roster'),
+        group.names.map(name => h('div','',h('strong','',name+' · '),members(name).join(', '))))
+      if (selectedGroup()) lineup.append(button('Use original players',()=>{
+        useTeams(false)
+        select(selectedGroup())
+      },'secondary'))
+      lineup.append(options)
+      el.append(lineup)
+      return
+    }
     el.append(options)
   }
   render()
-  return {el,names,temporary: () => group?.id === 'once'}
+  function members(name) {
+    return group?.groups?.[group.names.indexOf(name)] ?? []
+  }
+  return {el,names,members,temporary: () => group?.id === 'once' || !!group?.temporary}
 }

@@ -275,9 +275,8 @@ dialog > .between { margin-bottom: 18px }
 .face-up, .choice { display: grid; align-content: center; min-height: 145px }
 .face-up { min-height: 215px }
 .choice .prompt { font-size: clamp(23px,6.4vw,30px) }
-details { padding: 14px 0; border-top: 2px solid #211d3730 }
 details > * + * { margin-top: 16px }
-summary { font-weight: 850; cursor: pointer; padding-block: 6px }
+summary { cursor: pointer }
 canvas {
   width: min(100%, 57svh);
   aspect-ratio: 1;
@@ -307,4 +306,74 @@ canvas {
   stroke-width: 3.7;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Suppress long-press selection and callouts only on interactive controls. */
+button, button *, summary, .game-tile, .tool-tile, .tool-check {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+input, textarea { -webkit-user-select: text; user-select: text }
+button { -webkit-appearance: none; -webkit-text-fill-color: currentColor }
+.plain:not(.tools-jump), summary {
+  color: var(--ink);
+  background: #f3eeff;
+  border: 2px solid #6a6285;
+  border-radius: 15px;
+  padding: 11px 14px;
+  min-height: 46px;
+  font-size: 16px;
+  font-weight: 850;
+}
+summary { padding-inline: 16px }
+details { padding: 0; border: none }
+details[open] > summary { color: var(--ink); background: #e6deff }
+.play .options {
+  position: relative;
+  margin-top: 32px;
+  width: auto;
+  min-width: 150px;
+  justify-self: center;
+}
+.play .options::before {
+  content: '';
+  position: absolute;
+  width: min(540px, 100vw - 38px);
+  top: -28px;
+  height: 2px;
+  background: #211d3724;
+}
+.order-actions {
+  position: sticky;
+  bottom: -20px;
+  padding: 14px 0 16px;
+  background: var(--paper);
+  border-top: 2px solid #211d3728;
+}
+.order-actions button { padding-inline: 6px }
+.lineup > div:not(.row) { font-size: 16px; margin-top: 8px }
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes arrive {
+    from { opacity: .38; transform: translateY(6px) scale(.99) }
+    to { opacity: 1; transform: none }
+  }
+  @keyframes reveal {
+    from { opacity: .36; transform: translateY(4px) scale(.94) }
+    to { opacity: 1; transform: none }
+  }
+  .play > .card:not(.hold), .play > .center, .enter:not(.hold), .hold.enter .cover, dialog[open], details[open] > :not(summary) {
+    animation: arrive .22s ease-out;
+  }
+  .hold.pressing > *, .rank-current .prompt, .rank-slot:disabled > span {
+    animation: reveal .18s ease-out;
+  }
+  .hold, .chip, .rank-slot, .rank-current, .team-member, .team-rating {
+    transition: background-color .2s, border-color .2s, box-shadow .2s;
+  }
+  .hold.pressing { background-color: color-mix(in srgb, var(--accent), white 33%) }
+  .primary, .secondary, .round, .plain {
+    transition: transform .1s, box-shadow .1s, opacity .16s, filter .16s;
+  }
+  .chip:active:not(:disabled), .plain:active:not(:disabled) { transform: scale(.97) }
 }

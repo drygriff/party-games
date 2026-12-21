@@ -170,7 +170,7 @@ export function impostor() {
     control.replaceChildren(count.el)
     if (max === 1) control.append(h('p', 'muted', 'Use 5 or more players for multiple impostors.'))
   }
-  const group = players({ min: 3, count: 5, onChange: updateLimit })
+  const group = players({ allowTeams: false, min: 3, count: 5, onChange: updateLimit })
   updateLimit(group.names().length)
   const themes = categories(words)
 
@@ -231,7 +231,7 @@ function answer(yes) {
 }
 
 export function lobbyist() {
-  const group = players({ min: 3, count: 5 })
+  const group = players({ allowTeams: false, min: 3, count: 5 })
   const themes = categories(questions)
   show(
     h('p', '', 'Everyone answers the same question in secret. One lobbyist must defend the opposite answer. Hear everyone out and vote for the liar.'),
@@ -259,7 +259,7 @@ function lobbyistRound(names, question, replay) {
           h('p', 'eyebrow', names[i]),
           h('h2', '', question)),
         h('p', 'center', 'Answer honestly. Your role comes next.'),
-        h('div', 'row',
+        h('div', 'stack lobby-vote',
           button('Yes', () => respond(i, true)),
           button('No', () => respond(i, false))),
       )),

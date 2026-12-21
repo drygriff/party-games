@@ -9,6 +9,7 @@ CSS and JavaScript modules. GitHub Pages publishes the repository root on
 ## Playing
 
 - Pick **Groups** to paste or type names, separated by commas or new lines.
+  Use **Reorder** to move or shuffle lines before saving.
   Tap a saved group to use it across games. In a game, tap names to sit players
   out for that round, or select **Use numbers**.
 - In a category picker, **All** uses the full set. Tap one or more categories
@@ -22,10 +23,37 @@ CSS and JavaScript modules. GitHub Pages publishes the repository root on
   Web Audio support. Each clip is limited to ten seconds. The game processes
   recordings locally and discards them when the round ends.
 
+## Running a tournament
+
+1. Open **Team generator** and choose your players. Set a team count or maximum
+   team size. **Balanced** uses skill estimates from 1 to 5. For uneven sides
+   you can balance total or average skill. Tap names to move or swap players,
+   or tap team headings to rename teams.
+2. Choose **Start tournament**. For individual play, open **Tournament**
+   directly. Teams can also play Charades or Random Debate, or use the
+   standalone scoreboard.
+3. Run a round robin, a knockout, or a round robin followed by a seeded
+   bracket. Choose how many qualify. Standings use wins, point difference,
+   points scored and then original seed. Winner-only matches add no points.
+4. Single elimination offers a third-place game or a separate consolation
+   bracket for those who lose their first bracket match, with at least four
+   entrants. Double elimination gives every entrant two losses before they
+   are out, including a reset final if needed.
+5. Pick winners directly or keep score. Optionally set a target and a
+   two-point winning margin. Confirm the result, or keep playing and finish
+   manually. **Edit** changes scores after you save. **Match history** shows
+   previous results. **Undo last match** reopens the previous result.
+
+An active tournament keeps its own copy of the lineup and match scores.
+Resume it from **Tournament** on the same device. Using names without saving
+limits the entire tournament to the current page session.
+
 ## Development
 
 Run `python3 -m http.server 8000` from the repository root and open
 http://localhost:8000. Use HTTPS for microphone access on another device.
+
+Run `node test/tournament.test.mjs` with Node 22.7 or newer to check tournament rules.
 
 Register games and tools in `app.js`. Each opens a setup function and draws its
 own screens with `show()` from `ui.js`. Use `onLeave()` to stop timers or release

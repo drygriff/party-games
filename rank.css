@@ -16,6 +16,8 @@
 .rank-current {
   position: sticky;
   top: 8px;
+  background: #dcd2ff;
+  color: var(--ink);
   z-index: 1;
 }
 
@@ -32,7 +34,8 @@
   gap: 12px;
   min-height: 56px;
   padding: 7px 15px 7px 8px;
-  border: 2px dashed var(--ink);
+  border: 2px dashed #948cae;
+  color: #4b4465;
   border-radius: 17px;
   background: white;
   font-weight: 700;
@@ -48,22 +51,26 @@
   place-items: center;
   height: 36px;
   border-radius: 12px;
-  background: var(--ink);
-  color: white;
+  background: #eee9ff;
+  color: var(--ink);
   font-size: 19px;
 }
 
 .rank-slot:disabled {
   opacity: 1;
-  border-style: solid;
-  background: var(--paper);
+  border: var(--line);
+  background: #f4f1ff;
   color: var(--ink);
   cursor: default;
 }
 
-.rank-slot:first-child:disabled {
-  background: var(--accent);
+.rank-slot:disabled b {
+  background: var(--ink);
+  color: white;
 }
+
+.rank-slot:disabled .icon { color: #594a91 }
+.rank-slot:enabled:active { background: #e4dcff }
 
 @media (max-height: 480px) {
   .rank-current { position: static; }
