@@ -28,6 +28,13 @@ const header = document.querySelector('header')
 const view = document.querySelector('#view')
 const homeTitle = document.title
 
+// Logo previews only affect the current URL. Keep the default links in the HTML for Safari.
+const preview = new URLSearchParams(location.search).get("logo")
+if (["play", "grin", "cards", "bolt"].includes(preview)) {
+  document.querySelector("link[rel=icon]").href = `assets/logos/${preview}.svg`
+  document.querySelector("link[rel=apple-touch-icon]").href = `assets/logos/${preview}-180.png`
+}
+
 function picture(id) {
   const art = document.createElementNS('http://www.w3.org/2000/svg','svg')
   art.classList.add('art')
@@ -54,16 +61,16 @@ function tiles(entries, type) {
 
 function home() {
   document.title = homeTitle
-  const die = h('img','logo')
-  die.src = 'assets/die.svg'
-  die.alt = ''
+  const logo = h('img','logo')
+  logo.src = document.querySelector('link[rel=icon]').href
+  logo.alt = ''
   const groups = button([icon('users',20),'Groups'],() => groupPicker(),'secondary compact')
   const jump = button([icon('wrench',19),'Tools'],() => {
     document.querySelector('#tools').scrollIntoView({block:'center'})
     document.querySelector('.tool-tile').focus({preventScroll:true})
   },'plain compact tools-jump')
   header.replaceChildren(h('div','wrap between',
-    h('div','brand',die,homeTitle),h('div','nav-links',jump,groups)))
+    h('div','brand',logo,homeTitle),h('div','nav-links',jump,groups)))
   const surprise = button([icon('shuffle',19),'Random game'],() => {
     const ids = Object.keys(games)
     location.hash = ids[Math.floor(Math.random()*ids.length)]

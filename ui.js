@@ -130,22 +130,16 @@ export function hold(secret, onReveal = () => {}, label = 'Hold to reveal') {
   const cover = h('span','cover',icon('eye',32),label)
   const answer = typeof secret === 'string' ? h('span','prompt',secret) : secret
   const panel = button(cover, () => {}, 'hold card tint')
-  let pressing = false
-  let timer
   function reveal() {
-    if (pressing) return
-    pressing = true
+    if (panel.contains(answer)) return
+    panel.replaceChildren(answer)
     panel.classList.add('pressing')
-    timer = setTimeout(() => panel.replaceChildren(answer), 180)
   }
   function hide() {
-    if (!pressing) return
-    pressing = false
-    clearTimeout(timer)
-    const seen = panel.contains(answer)
-    panel.classList.remove('pressing')
+    if (!panel.contains(answer)) return
     panel.replaceChildren(cover)
-    if (seen && panel.isConnected) onReveal()
+    panel.classList.remove('pressing')
+    if (panel.isConnected) onReveal()
   }
   panel.onpointerdown = event => {
     if (!event.isPrimary || event.button !== 0) return
