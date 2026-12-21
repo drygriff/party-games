@@ -1,0 +1,182 @@
+.tool-action,
+.tool-random {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.tool-steps {
+  align-items: center;
+  justify-content: center;
+}
+
+.tool-steps .chip {
+  min-width: 42px;
+}
+
+.tool-counter {
+  display: grid;
+  grid-template-columns: minmax(4.5em, 1fr) 48px minmax(2.5em, auto) 48px;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  background: white;
+  border: var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+
+.tool-total {
+  text-align: center;
+  font-size: 24px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-point {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  padding: 0;
+  border-radius: 14px;
+  border: var(--line);
+  background: var(--paper);
+  touch-action: manipulation;
+}
+
+.tool-point.tool-add {
+  background: var(--accent);
+}
+
+.tool-point:active {
+  transform: scale(.93);
+}
+
+.tool-team-actions > :first-child {
+  flex: 1.8;
+}
+
+.tool-teams {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.tool-team {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding: 0;
+}
+
+.tool-team h3 {
+  background: var(--accent);
+  padding: 10px 12px;
+  border-bottom: var(--line);
+}
+
+.tool-team ul {
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.tool-random {
+  min-height: 44px;
+  justify-content: start;
+  cursor: pointer;
+}
+
+.tool-random input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--purple);
+}
+
+/* Each round has half as many matches in the same vertical space.
+   Elbows span half a match slot, connecting each pair to its winner. */
+.tool-tree {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 4px 6px 12px;
+  gap: 28px;
+  font-size: 15px;
+}
+
+.tool-tree section {
+  display: grid;
+  grid-template-rows: auto;
+  grid-auto-rows: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 0 0 clamp(114px, calc(50% - 14px), 175px);
+  min-width: 0;
+}
+
+.tool-tree section:only-child {
+  flex: 1;
+}
+
+.tool-tree h3 {
+  white-space: nowrap;
+  font-size: 1em;
+  text-align: center;
+}
+
+.tool-match {
+  display: grid;
+  align-items: center;
+  min-height: 98px;
+  padding-block: 10px;
+  position: relative;
+}
+
+.tool-pair {
+  background: white;
+  border: var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.tool-current {
+  box-shadow: 0 0 0 4px var(--accent);
+}
+
+.tool-pair > div {
+  padding: 7px 10px;
+}
+
+.tool-pair > :last-child {
+  border-top: var(--line);
+}
+
+.tool-winner {
+  background: var(--accent);
+  font-weight: 800;
+}
+
+.tool-tree section:not(:first-child) .tool-match::before,
+.tool-tree section:not(:last-child) .tool-match::after {
+  content: '';
+  position: absolute;
+  width: 14px;
+  top: 50%;
+  left: -14px;
+  border-top: var(--line);
+}
+
+.tool-tree section:not(:last-child) .tool-match::after {
+  left: 100%;
+  height: calc(50% + 1px);
+  border-right: var(--line);
+}
+
+.tool-tree section:not(:last-child) .tool-match:nth-of-type(even)::after {
+  top: 0;
+  border-top: none;
+  border-bottom: var(--line);
+}
